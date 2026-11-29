@@ -26,13 +26,14 @@ class LabelSpansDecodeTest {
 
     @Test
     fun `a symbol span decodes with all its fields`() {
-        val s = spans("""[{"symbol":"checkmark","at":5,"scale":1.5,"color":"#00FF00","weight":"bold"}]""")!!.single()
+        val s = spans("""[{"symbol":"checkmark","at":5,"scale":1.5,"color":"#00FF00","weight":"bold","spacing":0}]""")!!.single()
         assertTrue(s.isSymbol)
         assertEquals("checkmark", s.symbol)
         assertEquals(5, s.at)
         assertEquals(1.5, s.scale)
         assertEquals("#00FF00", s.color)
         assertEquals(Font.Weight.bold, s.weight)
+        assertEquals(0.0, s.spacing)
         assertNull(s.from)
         assertNull(s.to)
     }
@@ -44,6 +45,7 @@ class LabelSpansDecodeTest {
         assertNull(s.at)
         assertNull(s.scale)
         assertNull(s.weight)
+        assertNull(s.spacing)
     }
 
     @Test

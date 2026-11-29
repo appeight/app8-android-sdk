@@ -67,8 +67,8 @@ class InlineSymbolsTest {
         color = { it?.let { c -> Color(android.graphics.Color.parseColor(c)) } },
     )
 
-    private fun sym(at: Int? = null, name: String = "checkmark", color: String? = null, weight: Font.Weight? = null, scale: Double? = null) =
-        LabelProperties.Span(symbol = name, at = at, color = color, weight = weight, scale = scale)
+    private fun sym(at: Int? = null, name: String = "checkmark", color: String? = null, weight: Font.Weight? = null, scale: Double? = null, spacing: Double? = null) =
+        LabelProperties.Span(symbol = name, at = at, color = color, weight = weight, scale = scale, spacing = spacing)
 
     // --- Building the text ---
 
@@ -146,15 +146,41 @@ class InlineSymbolsTest {
     }
 
     @Test
-    fun `a symbol is 1_2 scale em wide and centred on the cap height`() {
+    fun `a symbol's glyph is 1_2 scale em, its box scale wide, centred on the cap height`() {
         val one = build("Added", sym(5)).symbols.single()
         assertEquals(1.2f, one.em, 1e-5f)
+        assertEquals(1f, one.box, 1e-5f)
         // Glyph centre (half an em above its baseline) at half the cap height above the text's.
         assertEquals(0.35f, one.height - (one.glyphBaseline - one.em / 2f), 1e-5f)
         val big = build("Added", sym(5, scale = 2.0)).symbols.single()
         assertEquals(2.4f, big.em, 1e-5f)
         assertEquals(0.35f, big.height - (big.glyphBaseline - big.em / 2f), 1e-5f)
         assertTrue(big.height > one.height)
+    }
+
+    @Test
+    fun `spacing is added on the sides that touch a non-space character`() {
+        fun sides(l: LabelText) = l.symbols.map { it.left to it.right }
+        fun width(l: LabelText) = l.placeholders.map { it.item.width.value }
+        assertEquals(listOf(0.25f to 0f), sides(build("Added", sym(5))))
+        assertEquals(listOf(1.25f), width(build("Added", sym(5))))
+        assertEquals(listOf(0f to 0.25f), sides(build("Added", sym(0))))
+        assertEquals(listOf(0.25f to 0.25f), sides(build("Added", sym(2))))
+        // Next to white space, or alone: none.
+        assertEquals(listOf(0f to 0f), sides(build("Add  more", sym(4))))
+        assertEquals(listOf(0f to 0.25f), sides(build("Add more", sym(4))))
+        assertEquals(listOf(0.25f to 0f), sides(build("Add more", sym(3))))
+        assertEquals(listOf(0f to 0f), sides(build("", sym())))
+        assertEquals(listOf(1f), width(build("", sym())))
+        // Glued, or wider; the box is scale wide.
+        assertEquals(listOf(0f to 0f), sides(build("Added", sym(2, spacing = 0.0))))
+        assertEquals(listOf(1f), width(build("Added", sym(5, spacing = 0.0))))
+        assertEquals(listOf(2f + 0.5f), width(build("Added", sym(5, scale = 2.0, spacing = 0.5))))
+        // Two symbols touching: both spacings, 0.5 em between them.
+        assertEquals(listOf(0.25f to 0.25f, 0.25f to 0.25f), sides(build("ab", sym(1), sym(1, name = "star"))))
+        assertEquals(listOf(0f to 0.25f, 0.25f to 0f), sides(build("", sym(), sym(name = "star"))))
+        // The glyph is centred in the box, after the space before it.
+        assertEquals(0.25f + 0.5f, build("Added", sym(5)).symbols.single().centre, 1e-5f)
     }
 
     @Test
@@ -193,6 +219,10 @@ class InlineSymbolsTest {
         ${label("r28", "Added", """[{"symbol":"checkmark","at":5}]""", """{"fontSize":28}""")},
         ${label("wrap", "Added to your bag", """[{"symbol":"checkmark"}]""", """{"fontSize":17,"alignment":"center"}""", ""","numberOfLines":2""")},
         ${label("only", "", """[{"symbol":"checkmark"}]""")},
+        ${label("stock", "In stock", """[{"from":0,"to":2,"color":"#1E7D32"},{"symbol":"checkmark.circle.fill","at":2}]""", """{"fontFamily":"Georgia","fontSize":28}""")},
+        ${label("gap15", "Added", """[{"symbol":"checkmark","color":"#FF0000"}]""", """{"fontSize":15}""")},
+        ${label("gap28", "Added", """[{"symbol":"checkmark","color":"#FF0000"}]""", """{"fontSize":28}""")},
+        ${label("gap28glued", "Added", """[{"symbol":"checkmark","color":"#FF0000","spacing":0}]""", """{"fontSize":28}""")},
         ${label("cap28", "HHH", """[{"symbol":"checkmark","color":"#FF0000"}]""", """{"fontSize":28}""")},
         ${label("cap15", "HHH", """[{"symbol":"checkmark","color":"#FF0000"}]""", """{"fontSize":15}""")},
         ${label("capSerif", "HHH", """[{"symbol":"checkmark","color":"#FF0000"}]""", """{"fontFamily":"Georgia","fontSize":28}""")},
@@ -211,7 +241,8 @@ class InlineSymbolsTest {
         val plain = measure("plain")
         val added = measure("added")
         // The symbol's em is 1.2 × 17pt wide, plus nothing for the joiner.
-        assertEquals(1.2 * 17, added.width - plain.width, 1.0)
+        // The live-area box (scale × 17pt) plus 0.25 em before it, touching the word.
+        assertEquals(17 + 0.25 * 17, added.width - plain.width, 0.5)
         assertEquals(plain.height, added.height, 0.01)
         assertEquals(added, measure("expr"))
     }
@@ -228,7 +259,7 @@ class InlineSymbolsTest {
     @Test
     fun `a symbol alone is a line of text`() {
         val only = measure("only")
-        assertEquals(1.2 * 17, only.width, 1.0)
+        assertEquals(17.0, only.width, 0.5)
         assertEquals(measure("plain").height, only.height, 0.01)
     }
 
@@ -307,7 +338,7 @@ class InlineSymbolsTest {
 
     @Test
     fun `screenshot - symbols sized to the text`() {
-        val bitmap = render(listOf("s15", "s28", "r28", "wrap"), 640)
+        val bitmap = render(listOf("s15", "s28", "r28", "stock", "wrap"), 640)
         save(bitmap, "android-inline-symbols.png")
         val w = bitmap.width
         val pixels = IntArray(w * bitmap.height).also { bitmap.getPixels(it, 0, w, 0, 0, w, bitmap.height) }
@@ -336,5 +367,36 @@ class InlineSymbolsTest {
             val symbolMiddle = (symbol.first() + symbol.last() + 1) / 2f
             assertEquals(capMiddle, symbolMiddle, 1.5f, "$id: caps ${caps.first()}..${caps.last()}, symbol ${symbol.first()}..${symbol.last()}")
         }
+    }
+
+    /** The ink gap between the word's last glyph (black) and the symbol (red), in em of [pt]. */
+    private fun inkGap(id: String, pt: Double): Double {
+        val bitmap = render(listOf(id), 600, background = Color.White)
+        save(bitmap, "android-inline-symbols-$id.png")
+        val w = bitmap.width
+        val pixels = IntArray(w * bitmap.height).also { bitmap.getPixels(it, 0, w, 0, 0, w, bitmap.height) }
+        fun ink(red: Boolean) = (0 until w).filter { x ->
+            (0 until bitmap.height).any { y ->
+                val p = pixels[y * w + x]
+                val r = (p shr 16) and 0xFF
+                val g = (p shr 8) and 0xFF
+                (p ushr 24) >= 128 && if (red) r - g > 120 else r < 120 && g < 120
+            }
+        }
+        val gapPx = ink(red = true).first() - ink(red = false).last() - 1
+        return gapPx / (pt * density.density)
+    }
+
+    @Test
+    fun `the gap between the word and the symbol is the spacing plus the glyphs' own bearings`() {
+        val g15 = inkGap("gap15", 15.0)
+        val g28 = inkGap("gap28", 28.0)
+        val glued = inkGap("gap28glued", 28.0)
+        println("inline symbol ink gap: 15pt %.3f em, 28pt %.3f em, 28pt spacing 0 %.3f em".format(g15, g28, glued))
+        // 0.25 em of spacing, plus the check's bearing inside its live area and the "d"'s (about
+        // 0.19 em together at 28pt; 15pt rounds to whole pixels of a 45 px em).
+        assertEquals(0.25, g28 - glued, 0.03)
+        assertTrue(g28 in 0.3..0.5, "gap at 28pt: $g28 em")
+        assertTrue(g15 in 0.3..0.55, "gap at 15pt: $g15 em")
     }
 }

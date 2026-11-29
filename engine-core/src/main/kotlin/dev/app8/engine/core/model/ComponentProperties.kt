@@ -111,7 +111,8 @@ public data class LabelProperties(
     /**
      * A range span (`from`/`to`: a style over part of the text) or, with [symbol], a symbol
      * span: an SF Symbol drawn inside the text before the UTF-16 offset [at] (default: the end
-     * of the text), [scale] × the font size, in [color] and [weight] when given (since 0.7.20).
+     * of the text), [scale] × the font size, in [color] and [weight] when given, [spacing] em
+     * from a character it touches (since 0.7.20).
      * Range spans have [from] and [to]; a symbol span ignores them.
      */
     public data class Span(
@@ -124,6 +125,8 @@ public data class LabelProperties(
         val at: Int? = null,
         val scale: Double? = null,
         val weight: Font.Weight? = null,
+        /** Symbol spans: em of the font size between the symbol and a character it touches (default 0.25). */
+        val spacing: Double? = null,
     ) {
         val isSymbol: Boolean get() = symbol != null
     }
@@ -148,6 +151,7 @@ internal fun decodeLabelProperties(c: Cursor): LabelProperties {
                         at = s.optInt("at"),
                         scale = s.optDouble("scale"),
                         weight = s.optEnum<Font.Weight>("weight"),
+                        spacing = s.optDouble("spacing"),
                     )
                 } else if (s.hasNonNull("from") && s.hasNonNull("to")) {
                     LabelProperties.Span(s.req("from") { it.int() }, s.req("to") { it.int() }, s.optString("fontFamily"), s.optString("color"))

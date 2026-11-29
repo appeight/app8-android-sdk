@@ -35,7 +35,9 @@ import dev.app8.engine.style.toFontWeight
  * ([PlaceholderVerticalAlign.AboveBaseline]) and is only as tall as the symbol needs above it,
  * so the line keeps its height (a glyph of the symbol font would make it taller: Material
  * Symbols' line box is 1.2 em); the glyph is drawn in the box with its centre at half the
- * label font's cap height above the baseline.
+ * label font's cap height above the baseline. Horizontally the box is the glyph's live area
+ * (`scale` wide, the 1.2 em overflowing it evenly), with the span's `spacing` outside it on
+ * each side that touches a non-space character.
  */
 @Immutable
 internal data class InlineSymbol(
@@ -46,12 +48,22 @@ internal data class InlineSymbol(
     val color: Color,
     /** The em of the Material glyph: `1.2 × scale`. */
     val em: Float,
+    /** The symbol's box: the glyph's live area, `scale` wide; the em overflows it evenly. */
+    val box: Float,
+    /** Space before and after the box (span `spacing` on a side touching a non-space character). */
+    val left: Float = 0f,
+    val right: Float = 0f,
+    /** The span's `spacing`, applied to the sides that touch. */
+    val spacing: Float = 0f,
     /** Height of the placeholder box above the baseline. */
     val height: Float,
     /** Where the glyph's baseline is, from the top of the box. */
     val glyphBaseline: Float,
 ) {
-    val placeholder: Placeholder get() = Placeholder(em.em, height.em, PlaceholderVerticalAlign.AboveBaseline)
+    val placeholder: Placeholder get() = Placeholder((left + box + right).em, height.em, PlaceholderVerticalAlign.AboveBaseline)
+
+    /** Where the glyph's centre is, from the left of the placeholder. */
+    val centre: Float get() = left + box / 2f
 }
 
 /** A label's text with its inline symbols: [text] is drawn and measured, [plain] is what is read out. */
@@ -77,6 +89,9 @@ internal object InlineSymbols {
 
     /** A Material glyph's design box is its em, from the baseline up: its centre is half an em up. */
     private const val GLYPH_CENTRE_EM: Float = 0.5f
+
+    /** The default `spacing`, em of the font size. */
+    const val DEFAULT_SPACING: Float = 0.25f
 
     /** The part of its em a Material glyph's live area fills (20 of 24 dp). */
     private const val LIVE_AREA: Float = 5f / 6f
@@ -127,6 +142,8 @@ internal object InlineSymbols {
                 weight = (s.weight?.toFontWeight()?.weight ?: baseWeight).coerceIn(100, 700),
                 color = color(s.color) ?: textColor,
                 em = em,
+                box = LIVE_AREA * em,
+                spacing = s.spacing?.toFloat()?.takeIf { it.isFinite() }?.coerceAtLeast(0f) ?: DEFAULT_SPACING,
                 height = height,
                 glyphBaseline = height + GLYPH_CENTRE_EM * em - capHeight / 2f,
             )
@@ -137,17 +154,25 @@ internal object InlineSymbols {
         val position = IntArray(raw.length + 1)
         val placeholders = ArrayList<AnnotatedString.Range<Placeholder>>()
         var lastChar: Char? = null
+        val placed = ArrayList<InlineSymbol>()
         val text = buildAnnotatedString {
             for (i in 0..raw.length) {
                 val here = byOffset[i].orEmpty()
-                for ((k, sym) in here.withIndex()) {
+                for ((k, unspaced) in here.withIndex()) {
+                    val touchesBefore = lastChar.let { it != null && !it.isWhitespace() }
+                    val touchesAfter = k < here.lastIndex || (i < raw.length && !raw[i].isWhitespace())
+                    val sym = unspaced.copy(
+                        left = if (touchesBefore) unspaced.spacing else 0f,
+                        right = if (touchesAfter) unspaced.spacing else 0f,
+                    )
+                    placed += sym
                     // A symbol touching a non-space character stays with it at a line break.
-                    if (lastChar.let { it != null && !it.isWhitespace() && it != WORD_JOINER }) append(WORD_JOINER)
+                    if (touchesBefore && lastChar != WORD_JOINER) append(WORD_JOINER)
                     val start = length
                     appendInlineContent(sym.id, PLACEHOLDER)
                     placeholders += AnnotatedString.Range(sym.placeholder, start, length)
                     lastChar = PLACEHOLDER[0]
-                    if (k < here.lastIndex || (i < raw.length && !raw[i].isWhitespace())) {
+                    if (touchesAfter) {
                         append(WORD_JOINER)
                         lastChar = WORD_JOINER
                     }
@@ -163,7 +188,7 @@ internal object InlineSymbols {
                 addStyle(SpanStyle(color = c ?: Color.Unspecified), position[from], position[to - 1] + 1)
             }
         }
-        return LabelText(text, raw, symbols.map { it.second }, placeholders)
+        return LabelText(text, raw, placed, placeholders)
     }
 
     /** The [InlineTextContent] for [label]'s symbols in text of [fontSize]. */
@@ -190,7 +215,8 @@ private fun SymbolGlyph(symbol: InlineSymbol, fontSize: TextUnit) {
     Spacer(
         Modifier.fillMaxSize().drawBehind {
             val baseline = symbol.glyphBaseline * size.toPx()
-            drawText(layout, topLeft = Offset((this.size.width - layout.size.width) / 2f, baseline - layout.firstBaseline))
+            val centre = symbol.centre * size.toPx()
+            drawText(layout, topLeft = Offset(centre - layout.size.width / 2f, baseline - layout.firstBaseline))
         },
     )
 }
