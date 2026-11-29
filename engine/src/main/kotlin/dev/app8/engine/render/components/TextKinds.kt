@@ -4,6 +4,10 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.InlineTextContent
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.text
+import dev.app8.engine.icons.MaterialSymbols
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -57,7 +61,9 @@ import kotlin.math.roundToInt
 internal object LabelKind : ComponentKind {
     private val LABEL_HUGGING = AxisValues(251f, 251f)
 
-    private class Resolved(val text: AnnotatedString, val style: ResolvedText)
+    private class Resolved(val label: LabelText, val style: ResolvedText) {
+        val text: AnnotatedString get() = label.text
+    }
 
     private fun resolve(node: RenderNode, env: RenderEnv): Resolved {
         val props = node.content.properties as? LabelProperties ?: LabelProperties()
@@ -67,37 +73,51 @@ internal object LabelKind : ComponentKind {
         // A one-line UILabel draws only the first line of multi-line text, without an ellipsis.
         val raw = node.localized(props.text).let { if (style.maxLines == 1) it.substringBefore('\n') else it }
         val spans = props.spans
-        val text = if (spans.isNullOrEmpty()) AnnotatedString(raw) else buildAnnotatedString {
-            append(raw)
-            for (s in spans) {
-                val from = s.from.coerceIn(0, raw.length)
-                val to = s.to.coerceIn(from, raw.length)
-                if (to <= from) continue
-                val color = node.hexColor(s.color)
-                addStyle(SpanStyle(color = color ?: Color.Unspecified), from, to)
-            }
-        }
-        return Resolved(text, style)
+        val hasSymbols = spans?.any { it.isSymbol } == true
+        val label = InlineSymbols.build(
+            raw = raw,
+            spans = spans,
+            baseColor = style.style.color,
+            baseWeight = style.style.fontWeight?.weight ?: 400,
+            capHeight = if (hasSymbols) env.capHeightEm(style.style) else 0f,
+            symbolName = { node.string(it) },
+            glyph = { MaterialSymbols.resolve(node.runtime.appContext, it, node.runtime.diagnostics, node.id) },
+            color = { node.hexColor(it) },
+        )
+        return Resolved(label, style)
     }
 
     override fun traits(node: RenderNode, env: RenderEnv): LayoutTraits {
         val r = resolve(node, env)
         return LayoutTraits(
-            intrinsic = IntrinsicMeasure { maxWidth -> env.measure(r.text, r.style, maxWidth) },
-            signature = "${r.text}${r.text.spanStyles}${r.style}",
+            intrinsic = IntrinsicMeasure { maxWidth -> env.measure(r.text, r.style, maxWidth, r.label.placeholders) },
+            signature = "${r.label}${r.style}",
             hugging = LABEL_HUGGING,
         )
     }
 
     @Composable
     override fun Render(node: RenderNode, modifier: Modifier) {
-        val env = LocalRenderEnv.current
-        val r = resolve(node, env)
         val props = node.content.properties as? LabelProperties
         val bg = node.hexColor(props?.backgroundColor?.value)
         Box(if (bg != null) modifier.background(bg) else modifier, contentAlignment = Alignment.CenterStart) {
-            DslText(r.text, r.style, Modifier.fillMaxWidth())
+            Text(node)
             ChildrenLayout(node, Modifier.fillMaxSize())
+        }
+    }
+
+    /** The label's text, as wide as the label. */
+    @Composable
+    fun Text(node: RenderNode) {
+        val r = resolve(node, LocalRenderEnv.current)
+        if (r.label.symbols.isEmpty()) {
+            DslText(r.text, r.style, Modifier.fillMaxWidth())
+            return
+        }
+        // Symbols are decorative: TalkBack reads the text alone.
+        val plain = r.label.plain
+        Box(Modifier.fillMaxWidth().clearAndSetSemantics { text = AnnotatedString(plain) }) {
+            DslText(r.text, r.style, Modifier.fillMaxWidth(), InlineSymbols.content(r.label, r.style.style.fontSize))
         }
     }
 }
@@ -110,7 +130,12 @@ internal object LabelKind : ComponentKind {
  * the platform, unclipped, in both cases.
  */
 @Composable
-internal fun DslText(text: AnnotatedString, style: ResolvedText, modifier: Modifier = Modifier) {
+internal fun DslText(
+    text: AnnotatedString,
+    style: ResolvedText,
+    modifier: Modifier = Modifier,
+    inlineContent: Map<String, InlineTextContent> = emptyMap(),
+) {
     if (!style.style.isDecorated) {
         BasicText(
             text = text,
@@ -119,6 +144,7 @@ internal fun DslText(text: AnnotatedString, style: ResolvedText, modifier: Modif
             overflow = style.overflow,
             softWrap = style.softWrap && style.maxLines != 1,
             maxLines = style.maxLines,
+            inlineContent = inlineContent,
         )
         return
     }
@@ -156,6 +182,7 @@ internal fun DslText(text: AnnotatedString, style: ResolvedText, modifier: Modif
         overflow = style.overflow,
         softWrap = style.softWrap && style.maxLines != 1,
         maxLines = style.maxLines,
+        inlineContent = inlineContent,
     )
 }
 

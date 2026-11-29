@@ -1,14 +1,21 @@
 package dev.app8.engine.render
 
+import android.graphics.Paint
+import android.graphics.Rect
+import android.graphics.Typeface
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.Placeholder
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.font.FontSynthesis
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.font.createFontFamilyResolver
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
@@ -137,11 +144,37 @@ internal class RenderEnv(
 
     private val naturalCache = HashMap<Pair<FontFamily, FontWeight>, Float?>()
 
+    private val fontResolver: FontFamily.Resolver by lazy { createFontFamilyResolver(runtime.appContext) }
+
+    /**
+     * The cap height of [style]'s font (the top of "H" above the baseline) as a multiple of its
+     * size; 0.7 when the font cannot be resolved. Cached per family, weight and style.
+     */
+    fun capHeightEm(style: TextStyle): Float =
+        capCache.getOrPut(listOf(style.fontFamily, style.fontWeight, style.fontStyle)) {
+            runCatching {
+                val typeface = fontResolver.resolve(
+                    style.fontFamily, style.fontWeight ?: FontWeight.Normal,
+                    style.fontStyle ?: FontStyle.Normal, style.fontSynthesis ?: FontSynthesis.All,
+                ).value as Typeface
+                val bounds = Rect()
+                Paint().apply { this.typeface = typeface; textSize = 100f }.getTextBounds("H", 0, 1, bounds)
+                (-bounds.top / 100f).takeIf { it in 0.3f..1.2f }
+            }.getOrNull() ?: 0.7f
+        }
+
+    private val capCache = HashMap<List<Any?>, Float>()
+
     /**
      * UILabel `intrinsicContentSize` in points: the natural single-line size, or wrapped at
      * [maxWidth]. Rounded up to whole pixels so the solved frame never wraps the text again.
      */
-    fun measure(text: AnnotatedString, style: ResolvedText, maxWidth: Double?): Size {
+    fun measure(
+        text: AnnotatedString,
+        style: ResolvedText,
+        maxWidth: Double?,
+        placeholders: List<AnnotatedString.Range<Placeholder>> = emptyList(),
+    ): Size {
         if (text.isEmpty()) return Size(0.0, 0.0)
         val d = density.density
         // A trimmed decoration (ResolvedText.decorationEdgeTrim): the text is laid out that
@@ -151,7 +184,7 @@ internal class RenderEnv(
         val constraints = if (maxWidth == null || style.maxLines == 1) Constraints() else Constraints(maxWidth = ceil(maxWidth * d + trim - 0.01).toInt().coerceAtLeast(0))
         val r: TextLayoutResult = measurer.measure(
             text, style.style, overflow = style.overflow, softWrap = style.softWrap && style.maxLines != 1,
-            maxLines = style.maxLines, constraints = constraints, density = density,
+            maxLines = style.maxLines, placeholders = placeholders, constraints = constraints, density = density,
         )
         val hug = maxWidth != null && style.maxLines != 1
         val w: Float = if (!hug && trim == 0f) r.size.width.toFloat() else {

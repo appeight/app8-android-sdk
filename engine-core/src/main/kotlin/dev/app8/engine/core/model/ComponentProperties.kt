@@ -1,5 +1,7 @@
 package dev.app8.engine.core.model
 
+import dev.app8.engine.core.model.style.Font
+
 // Per-component `properties` models (iOS `Components/<Name>/C<Name>Model.swift`). Expression strings stay raw.
 
 /** `view` / `screen`. All fields accept `{{expressions}}`; animated fields accept `{ value, animation }`. */
@@ -106,7 +108,25 @@ public data class LabelProperties(
     val numberOfLines: Int? = null,
     val spans: List<Span>? = null,
 ) {
-    public data class Span(val from: Int, val to: Int, val fontFamily: String? = null, val color: String? = null)
+    /**
+     * A range span (`from`/`to`: a style over part of the text) or, with [symbol], a symbol
+     * span: an SF Symbol drawn inside the text before the UTF-16 offset [at] (default: the end
+     * of the text), [scale] × the font size, in [color] and [weight] when given (since 0.7.20).
+     * Range spans have [from] and [to]; a symbol span ignores them.
+     */
+    public data class Span(
+        val from: Int? = null,
+        val to: Int? = null,
+        val fontFamily: String? = null,
+        val color: String? = null,
+        /** SF Symbol name; may be a `{{expression}}` (kept raw). */
+        val symbol: String? = null,
+        val at: Int? = null,
+        val scale: Double? = null,
+        val weight: Font.Weight? = null,
+    ) {
+        val isSymbol: Boolean get() = symbol != null
+    }
 }
 
 internal fun decodeLabelProperties(c: Cursor): LabelProperties {
@@ -119,8 +139,22 @@ internal fun decodeLabelProperties(c: Cursor): LabelProperties {
         spans = c.opt("spans") { a ->
             a.list { s ->
                 s.obj()
-                LabelProperties.Span(s.req("from") { it.int() }, s.req("to") { it.int() }, s.optString("fontFamily"), s.optString("color"))
-            }
+                // A symbol span, a range span, or (neither) nothing.
+                if (s.hasNonNull("symbol")) {
+                    LabelProperties.Span(
+                        fontFamily = s.optString("fontFamily"),
+                        color = s.optString("color"),
+                        symbol = s.reqString("symbol"),
+                        at = s.optInt("at"),
+                        scale = s.optDouble("scale"),
+                        weight = s.optEnum<Font.Weight>("weight"),
+                    )
+                } else if (s.hasNonNull("from") && s.hasNonNull("to")) {
+                    LabelProperties.Span(s.req("from") { it.int() }, s.req("to") { it.int() }, s.optString("fontFamily"), s.optString("color"))
+                } else {
+                    null
+                }
+            }.filterNotNull()
         },
     )
 }
