@@ -78,7 +78,7 @@ class TapMenuModelTest {
         assertNull(focus(""","focus":null"""))
         assertNull(focus(""","focus":"centre""""))
         assertEquals(ImageProperties.Focus("0.15", "0.2"), focus(""","focus":{"x":0.15,"y":0.2}"""))
-        assertEquals(ImageProperties.Focus("{{scan.fx}}", null), focus(""","focus":{"x":"{{scan.fx}}","y":null}"""))
+        assertEquals(ImageProperties.Focus("{{entry.fx}}", null), focus(""","focus":{"x":"{{entry.fx}}","y":null}"""))
         // Not a number: kept as written, resolved to 0.5 when drawn; a nested value is dropped.
         assertEquals(ImageProperties.Focus("true", null), focus(""","focus":{"x":true,"y":{"a":1}}"""))
     }
