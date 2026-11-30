@@ -93,12 +93,27 @@ internal object PhotoStore {
     }
 }
 
-/** Downscale, center-crop and JPEG-encode a captured photo (docs/photos.md). */
+/** Downscale, crop (centred on the subject when one is found) and JPEG-encode a captured photo (docs/photos.md). */
 internal object PhotoProcessing {
-    data class Options(val maxDimension: Int = 1600, val quality: Double = 0.8, val aspectRatio: Double? = null) {
+    /** `capturePhoto.subject` (0.7.21). Android looks only for faces; the others give a null focus. */
+    @Suppress("EnumEntryName")
+    enum class Subject {
+        hands, faces, salient;
+
+        companion object {
+            fun of(raw: String?): Subject? = entries.firstOrNull { it.name == raw }
+        }
+    }
+
+    data class Options(
+        val maxDimension: Int = 1600,
+        val quality: Double = 0.8,
+        val aspectRatio: Double? = null,
+        val subject: Subject? = null,
+    ) {
         companion object {
             /** `maxDimension` clamped to 256…4096, `quality` to 0.1…1; numbers given as strings accepted. */
-            fun of(maxDimension: Any?, quality: Any?, aspectRatio: Any?): Options {
+            fun of(maxDimension: Any?, quality: Any?, aspectRatio: Any?, subject: Subject? = null): Options {
                 fun num(v: Any?): Double? = when (v) {
                     is Number -> v.toDouble().takeIf { it.isFinite() }
                     is String -> v.trim().toDoubleOrNull()
@@ -108,21 +123,41 @@ internal object PhotoProcessing {
                     maxDimension = num(maxDimension)?.let { min(4096, max(256, it.roundToInt())) } ?: 1600,
                     quality = num(quality)?.let { min(1.0, max(0.1, it)) } ?: 0.8,
                     aspectRatio = num(aspectRatio)?.takeIf { it > 0 },
+                    subject = subject,
                 )
             }
         }
     }
 
-    data class Geometry(val cropX: Int, val cropY: Int, val cropW: Int, val cropH: Int, val width: Int, val height: Int)
+    /** A point in an image, 0…1 from the top-left corner. */
+    data class Focus(val x: Double, val y: Double)
 
-    /** The crop (in upright pixels) and the output size for a w×h image. */
-    fun geometry(w: Int, h: Int, o: Options): Geometry {
+    data class Geometry(val cropX: Int, val cropY: Int, val cropW: Int, val cropH: Int, val width: Int, val height: Int) {
+        /** [focus] (in the w×h image) measured in the cropped image, 0…1; null stays null. */
+        fun inCrop(focus: Focus?, w: Int, h: Int): Focus? = focus?.let {
+            Focus(
+                ((it.x * w - cropX) / cropW).coerceIn(0.0, 1.0),
+                ((it.y * h - cropY) / cropH).coerceIn(0.0, 1.0),
+            )
+        }
+    }
+
+    /**
+     * The crop (in upright pixels) and the output size for a w×h image. With [focus], the
+     * `aspectRatio` crop is centred on it as far as the image's edges allow; else on the centre.
+     */
+    fun geometry(w: Int, h: Int, o: Options, focus: Focus? = null): Geometry {
         var sw = w.toDouble()
         var sh = h.toDouble()
         o.aspectRatio?.let { r -> if (w.toDouble() / h > r) sw = Math.round(h * r).toDouble() else sh = Math.round(w / r).toDouble() }
         val scale = min(1.0, o.maxDimension / max(sw, sh))
+        fun origin(size: Int, crop: Double, f: Double?): Int {
+            val slack = (size - crop).coerceAtLeast(0.0)
+            if (f == null) return Math.round(slack / 2).toInt()
+            return Math.round((f * size - crop / 2).coerceIn(0.0, slack)).toInt()
+        }
         return Geometry(
-            cropX = Math.round((w - sw) / 2).toInt(), cropY = Math.round((h - sh) / 2).toInt(),
+            cropX = origin(w, sw, focus?.x), cropY = origin(h, sh, focus?.y),
             cropW = sw.toInt(), cropH = sh.toInt(),
             width = max(1, Math.round(sw * scale).toInt()), height = max(1, Math.round(sh * scale).toInt()),
         )
@@ -141,15 +176,71 @@ internal object PhotoProcessing {
         return encode(bitmap, o)
     }
 
-    /** Crops and scales an upright bitmap, then encodes it (JPEG carries no metadata from a Bitmap). */
+    /**
+     * Finds the subject in the (downscaled, uncropped) upright bitmap, crops on it and scales,
+     * then encodes (JPEG carries no metadata from a Bitmap). Call off the main thread.
+     */
     fun encode(bitmap: Bitmap, o: Options): Encoded {
-        val g = geometry(bitmap.width, bitmap.height, o)
+        val focus = when (o.subject) {
+            Subject.faces -> FaceFinder.find(bitmap)
+            Subject.hands, Subject.salient, null -> null
+        }
+        val g = geometry(bitmap.width, bitmap.height, o, focus)
         val cropped = Bitmap.createBitmap(bitmap, g.cropX, g.cropY, g.cropW, g.cropH)
         val scaled = if (g.width == g.cropW && g.height == g.cropH) cropped else Bitmap.createScaledBitmap(cropped, g.width, g.height, true)
         val out = java.io.ByteArrayOutputStream()
         scaled.compress(Bitmap.CompressFormat.JPEG, (o.quality * 100).roundToInt(), out)
-        return Encoded(out.toByteArray(), g.width, g.height)
+        val f = g.inCrop(focus, bitmap.width, bitmap.height)
+        return Encoded(out.toByteArray(), g.width, g.height, f?.x, f?.y)
     }
 
-    class Encoded(val jpeg: ByteArray, val width: Int, val height: Int)
+    class Encoded(val jpeg: ByteArray, val width: Int, val height: Int, val focusX: Double? = null, val focusY: Double? = null)
+}
+
+/**
+ * `subject: "faces"` with the platform [android.media.FaceDetector] (no extra library): the
+ * centre of the box around every face found, 0…1 in the bitmap, or null.
+ */
+internal object FaceFinder {
+    /** Longest side the detector looks at: faces stay large enough, detection stays fast. */
+    const val MAX_SIDE: Int = 640
+    private const val MAX_FACES = 8
+
+    fun find(bitmap: Bitmap): PhotoProcessing.Focus? = try {
+        detect(bitmap)
+    } catch (e: Throwable) {
+        // A detector that cannot run here (no native support) finds nothing.
+        if (e is InterruptedException) throw e
+        null
+    }
+
+    private fun detect(bitmap: Bitmap): PhotoProcessing.Focus? {
+        if (bitmap.width < 2 || bitmap.height < 2) return null
+        val scale = min(1.0, MAX_SIDE.toDouble() / max(bitmap.width, bitmap.height))
+        // The detector needs RGB_565 and an even width.
+        val w = max(2, (bitmap.width * scale).roundToInt()).let { it - it % 2 }
+        val h = max(1, (bitmap.height * scale).roundToInt())
+        val small = androidx.core.graphics.createBitmap(w, h, Bitmap.Config.RGB_565)
+        android.graphics.Canvas(small).drawBitmap(bitmap, null, android.graphics.Rect(0, 0, w, h), android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG))
+        val faces = arrayOfNulls<android.media.FaceDetector.Face>(MAX_FACES)
+        val count = android.media.FaceDetector(w, h, MAX_FACES).findFaces(small, faces)
+        small.recycle()
+        val boxes = faces.take(count).filterNotNull().map { face ->
+            val mid = android.graphics.PointF().also { face.getMidPoint(it) }
+            val eyes = face.eyesDistance().toDouble()
+            // The face around the eyes: about two eye distances wide, from one above the eyes to 1.5 below.
+            doubleArrayOf(mid.x - eyes, mid.y - eyes, mid.x + eyes, mid.y + 1.5 * eyes)
+        }
+        return unionCentre(boxes, w, h)
+    }
+
+    /** The centre of the union of [boxes] (left, top, right, bottom in a w×h image), 0…1; null without boxes. */
+    fun unionCentre(boxes: List<DoubleArray>, w: Int, h: Int): PhotoProcessing.Focus? {
+        if (boxes.isEmpty() || w <= 0 || h <= 0) return null
+        val left = boxes.minOf { it[0] }.coerceIn(0.0, w.toDouble())
+        val top = boxes.minOf { it[1] }.coerceIn(0.0, h.toDouble())
+        val right = boxes.maxOf { it[2] }.coerceIn(0.0, w.toDouble())
+        val bottom = boxes.maxOf { it[3] }.coerceIn(0.0, h.toDouble())
+        return PhotoProcessing.Focus(((left + right) / 2 / w).coerceIn(0.0, 1.0), ((top + bottom) / 2 / h).coerceIn(0.0, 1.0))
+    }
 }

@@ -164,16 +164,18 @@ internal fun NodeView(node: RenderNode) {
     }
     if (material != null && kind.clipsToMaterial) m = m.dslClip(material)
 
+    // A tap `menu` (or the anchored photo chooser) opens anchored to this component.
+    val menuHost = if (node.typeKey in TapMenus.TYPES) remember(node) { TapMenuHost(node.key) } else null
     val parentEnabled = LocalInteractionEnabled.current
     // Touches stop the moment a component starts disappearing.
     val enabled = parentEnabled && enabledHere && !hidden
     if (enabled && !kind.handlesTaps) {
         // Android press feedback, clipped to the view's corners, unless the DSL has its own touch state.
         val indication = if (PressFeedback.wanted(content)) pressIndication(cornerOf(node, style, props, env)) else null
-        m = m.then(tapModifier(node, content, indication = indication))
+        m = m.then(tapModifier(node, content, indication = indication, menuHost = menuHost))
     }
 
-    CompositionLocalProvider(LocalInteractionEnabled provides enabled) {
+    CompositionLocalProvider(LocalInteractionEnabled provides enabled, LocalTapMenuHost provides menuHost) {
         kind.Render(node, m)
     }
 }
@@ -190,10 +192,27 @@ internal fun cornerOf(node: RenderNode, style: BaseStyle?, props: ViewProperties
  * without gesture recognizers).
  */
 @Composable
-internal fun tapModifier(node: RenderNode, content: EntityContent, indication: Indication?, always: Boolean = false): Modifier {
+internal fun tapModifier(
+    node: RenderNode,
+    content: EntityContent,
+    indication: Indication?,
+    always: Boolean = false,
+    menuHost: TapMenuHost? = LocalTapMenuHost.current?.takeIf { it.key == node.key },
+): Modifier {
     val actions = content.actions
     val analytics = content.analytics
-    val hasTap = always || actions?.containsKey(ActionTrigger.tap) == true || analytics?.containsKey(ActionTrigger.tap) == true
+    // `menu` (menu.md): a tap opens it instead of running the `tap` actions.
+    // (A menu on a type that takes none is reported once and ignored.)
+    val tapMenu = TapMenus.active(node, content)?.takeIf { menuHost != null }
+    val tapActions = actions?.get(ActionTrigger.tap)
+    if (tapMenu != null && !tapActions.isNullOrEmpty() && node.runtime.warnedNames.add("menu.tapIgnored:${node.key}")) {
+        node.runtime.diagnostics.warn("menu.tapIgnored", "'${node.id}' has both menu and tap actions; the menu opens, tap does not run")
+    }
+    // A `cameraOrLibrary` capture in the tap list: the chooser opens anchored to this component.
+    val chooserAt = if (menuHost != null && tapMenu == null) TapMenus.anchoredCapture(tapActions) else null
+    val hasCamera = if (chooserAt != null) rememberHasCamera() else false
+    val anchored = tapMenu != null || (chooserAt != null && hasCamera)
+    val hasTap = always || tapMenu != null || actions?.containsKey(ActionTrigger.tap) == true || analytics?.containsKey(ActionTrigger.tap) == true
     var hasLong = actions?.containsKey(ActionTrigger.longPress) == true || analytics?.containsKey(ActionTrigger.longPress) == true
     val triggers = (content as? StatefulContent)?.triggers
     // `contextMenu` replaces a `longPress` action on the same component.
@@ -237,10 +256,31 @@ internal fun tapModifier(node: RenderNode, content: EntityContent, indication: I
                 else -> null
             },
             onLongClickLabel = if (menu != null) "Show actions" else null,
-            onClick = { if (hasTap) dispatcher.dispatchTrigger(node, ActionTrigger.tap) },
+            onClickLabel = if (anchored) "Show menu" else null,
+            onClick = {
+                when {
+                    !hasTap -> Unit
+                    tapMenu != null && menuHost != null -> {
+                        dispatcher.dispatchTapAnalytics(node)
+                        TapMenus.content(node, tapMenu, dispatcher)?.let(menuHost::open)
+                    }
+                    chooserAt != null && hasCamera && menuHost != null && tapActions != null -> {
+                        dispatcher.dispatchTapAnalytics(node)
+                        menuHost.open(TapMenus.chooser(node, dispatcher, tapActions, chooserAt))
+                    }
+                    else -> dispatcher.dispatchTrigger(node, ActionTrigger.tap)
+                }
+            },
         )
     }
     return m
+}
+
+/** Whether the device has a camera: without one, `cameraOrLibrary` opens the library directly (no menu). */
+@Composable
+private fun rememberHasCamera(): Boolean {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    return remember(context) { context.packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_CAMERA_ANY) }
 }
 
 /** A `{{…}}` `defaultStateName`: re-evaluated when a variable it reads changes (iOS `setupStateBinding`). */
@@ -307,25 +347,36 @@ private fun OnEvents(node: RenderNode, events: List<EventTrigger>?) {
 @Composable
 internal fun ChildrenLayout(node: RenderNode, modifier: Modifier = Modifier) {
     val solved = LocalSolved.current
+    // The component's tap menu, anchored to the whole component (see TapMenuAnchor).
+    val menuHost = LocalTapMenuHost.current?.takeIf { it.key == node.key }
     Layout(
-        content = { for (child in node.children) key(child.key) { NodeView(child) } },
+        content = {
+            for (child in node.children) key(child.key) { NodeView(child) }
+            if (menuHost != null) TapMenuAnchor(node, menuHost)
+        },
         modifier = modifier,
     ) { measurables, constraints ->
         val frames = solved.value.local
         val d = density
-        val placeables = measurables.map { m ->
+        val width = if (constraints.hasBoundedWidth) constraints.maxWidth else constraints.minWidth
+        val height = if (constraints.hasBoundedHeight) constraints.maxHeight else constraints.minHeight
+        var anchor: androidx.compose.ui.layout.Placeable? = null
+        val placeables = measurables.mapNotNull { m ->
+            if (m.layoutId == TAP_MENU_ANCHOR) {
+                anchor = m.measure(fixedConstraints(width.coerceIn(0, MAX_LAYOUT_PX), height.coerceIn(0, MAX_LAYOUT_PX)))
+                return@mapNotNull null
+            }
             val f = frames[m.layoutId as? String]
             val w = f?.let { pxSize(it.width, d) } ?: 0
             val h = f?.let { pxSize(it.height, d) } ?: 0
             m.measure(fixedConstraints(w, h)) to f
         }
-        val width = if (constraints.hasBoundedWidth) constraints.maxWidth else constraints.minWidth
-        val height = if (constraints.hasBoundedHeight) constraints.maxHeight else constraints.minHeight
         layout(width, height) {
             for ((p, f) in placeables) {
                 if (f == null) continue
                 p.place(px(f.x, d), px(f.y, d))
             }
+            anchor?.place(0, 0)
         }
     }
 }

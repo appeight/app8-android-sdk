@@ -55,6 +55,18 @@ internal class ActionDispatcher(
     }
 
     /**
+     * The analytics of a tap whose actions do not run now: a tap that opens a `menu` or the
+     * anchored photo chooser (menu.md: "`tap` analytics still fire").
+     */
+    fun dispatchTapAnalytics(node: RenderNode, context: VariableContext = node.scope.untracked) {
+        fireTriggerAnalytics(node, ActionTrigger.tap, context)
+    }
+
+    /** A `capturePhoto` chooser text (`labels.camera` / `library` / `cancel`), resolved in [context]. */
+    fun photoLabel(node: RenderNode, action: Action, key: String, fallback: String, context: VariableContext = node.scope.untracked): String =
+        action.labels?.get(key)?.let { dev.app8.engine.render.Coerce.string(resolveDeep(it, context)) }?.takeIf { it.isNotEmpty() } ?: fallback
+
+    /**
      * Runs [actions] in order, as one action list. Each action finishes before the next starts;
      * the list runs synchronously until something has to wait (`dismiss` followed by more
      * actions waits for the dismissal, `reloadDatasource` for the data). A `request` does not
@@ -319,8 +331,7 @@ internal class ActionDispatcher(
      */
     private fun capturePhoto(node: RenderNode, action: Action, context: VariableContext, store: VariableStoreProtocol, exec: Exec) {
         val source = when (action.source) { "camera" -> PhotoCaptureRequest.Source.camera; "library" -> PhotoCaptureRequest.Source.library; else -> PhotoCaptureRequest.Source.cameraOrLibrary }
-        fun label(key: String, fallback: String): String =
-            action.labels?.get(key)?.let { dev.app8.engine.render.Coerce.string(resolveDeep(it, context)) }?.takeIf { it.isNotEmpty() } ?: fallback
+        fun label(key: String, fallback: String): String = photoLabel(node, action, key, fallback, context)
         val request = PhotoCaptureRequest(
             source = source,
             front = action.camera == "front",
@@ -332,6 +343,7 @@ internal class ActionDispatcher(
             action.maxDimension?.let { resolveDeep(it, context) },
             action.quality?.let { resolveDeep(it, context) },
             action.aspectRatio?.let { resolveDeep(it, context) },
+            subject = PhotoProcessing.Subject.of(action.subject),
         )
         val navigator = exec.navigator
         host.capturePhoto(request) { pick ->
@@ -346,7 +358,12 @@ internal class ActionDispatcher(
                                 pick.cleanup()
                                 val id = PhotoStore.save(runtime.appContext, runtime.persistenceId, encoded.jpeg)
                                 val created = java.time.Instant.now().truncatedTo(java.time.temporal.ChronoUnit.SECONDS).toString()
-                                mapOf("ref" to PhotoStore.reference(id), "width" to encoded.width.toLong(), "height" to encoded.height.toLong(), "createdAt" to created, "source" to pick.source)
+                                mapOf(
+                                    "ref" to PhotoStore.reference(id), "width" to encoded.width.toLong(), "height" to encoded.height.toLong(),
+                                    "createdAt" to created, "source" to pick.source,
+                                    // The subject's centre in the stored photo (0…1), or null (0.7.21).
+                                    "focusX" to encoded.focusX, "focusY" to encoded.focusY,
+                                )
                             }
                         }.onFailure { pick.cleanup() }.getOrNull()
                         if (photo == null) {
