@@ -108,6 +108,8 @@ public data class Action(
     val onCancel: List<Action>? = null,
     /** deletePhoto: the `photo://` reference (expression). */
     val ref: String? = null,
+    /** capturePhoto (0.7.21): `hands`, `faces` or `salient`; where it is comes back as `photo.focusX/Y`. */
+    val subject: String? = null,
 ) {
     @Suppress("EnumEntryName")
     public enum class Type {
@@ -220,6 +222,8 @@ internal fun decodeAction(c: Cursor): Action {
         labels = c.opt("labels", ::decodeAnyMap),
         onCancel = c.opt("onCancel", ::decodeActionList),
         ref = c.optString("ref"),
+        // New in 0.7.21: a mistyped value is ignored (no subject), never an error.
+        subject = c.attempt { it.optString("subject") },
     )
 }
 

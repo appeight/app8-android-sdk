@@ -508,6 +508,7 @@
   "plus.magnifyingglass": "zoom_in",
   "plus.rectangle": "add_box",
   "plus.square": "add_box",
+  "plus.square.on.square": "library_add",
   "popcorn": "local_movies",
   "power": "power_settings_new",
   "printer": "print",

@@ -154,6 +154,8 @@ public data class ComponentContent<P : Any, S : Any>(
     override val children: List<Component> = emptyList(),
     /** Long-press preview and actions (view, stackView, image, button). */
     val contextMenu: ContextMenu? = null,
+    /** Tap menu anchored to the component (view, stackView, image, button; DSL 0.7.21). */
+    val menu: TapMenu? = null,
 ) : StatefulContent {
     public val elementTransition: ScreenTransition.ElementTransition? get() = transition?.elementOrNull
 }
@@ -235,6 +237,8 @@ internal fun <P : Any, S : Any> decodeContent(c: Cursor, spec: ContentSpec<P, S>
         children = c.decodeChildren(),
         // New in DSL 0.5: decoded leniently so a malformed menu never rejects the component.
         contextMenu = c.attempt { it.opt("contextMenu", ::decodeContextMenu) },
+        // New in DSL 0.7.21: a malformed menu is ignored (the tap runs), never an error.
+        menu = c.attempt { it.opt("menu", ::decodeTapMenu) },
     )
 }
 
