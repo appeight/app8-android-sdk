@@ -33,12 +33,7 @@ import dev.app8.engine.render.LayoutTraits
 import dev.app8.engine.render.LocalRenderEnv
 import dev.app8.engine.render.RenderEnv
 import dev.app8.engine.render.RenderNode
-import dev.app8.engine.render.resolve
 import dev.app8.engine.render.string
-import androidx.compose.ui.unit.IntOffset
-import androidx.compose.ui.unit.IntSize
-import androidx.compose.ui.unit.LayoutDirection
-import kotlin.math.roundToInt
 import dev.app8.engine.runtime.AssetRef
 import dev.app8.engine.style.DslCornerShape
 import dev.app8.engine.style.IosSystemColors
@@ -57,44 +52,6 @@ internal fun ContentMode?.toScale(default: ContentMode): Pair<ContentScale, Alig
     ContentMode.topRight -> ContentScale.None to Alignment.TopEnd
     ContentMode.bottomLeft -> ContentScale.None to Alignment.BottomStart
     ContentMode.bottomRight -> ContentScale.None to Alignment.BottomEnd
-}
-
-/**
- * `focus` for `scaleAspectFill` (image.md#focus, 0.7.21): with [ContentScale.Crop], [size] is
- * the scaled image and [space] the frame. In an overflowing direction the image is offset by
- * `clamp(focus × scaled − frame / 2, 0, scaled − frame)`; otherwise it is centred. The focus
- * is in image coordinates (x from the left edge), whatever the layout direction.
- */
-@androidx.compose.runtime.Immutable
-internal data class FocusAlignment(val x: Float, val y: Float) : Alignment {
-    override fun align(size: IntSize, space: IntSize, layoutDirection: LayoutDirection): IntOffset =
-        IntOffset(focusOffset(x, size.width, space.width), focusOffset(y, size.height, space.height))
-}
-
-/** Where content [content] px long starts in a frame [frame] px long, keeping [focus] (0…1) in view. */
-internal fun focusOffset(focus: Float, content: Int, frame: Int): Int =
-    if (content <= frame) ((frame - content) / 2f).roundToInt()
-    else -(focus * content - frame / 2f).coerceIn(0f, (content - frame).toFloat()).roundToInt()
-
-/** A `focus.x` / `focus.y` value: a number (or numeric text) clamped to 0…1; anything else 0.5. */
-internal fun focusValue(value: Any?): Float {
-    val d = when (value) {
-        is Number -> value.toDouble()
-        is String -> value.trim().toDoubleOrNull()
-        else -> null
-    }
-    return d?.takeIf { it.isFinite() }?.coerceIn(0.0, 1.0)?.toFloat() ?: 0.5f
-}
-
-/** The image's `focus` alignment for `scaleAspectFill`, resolved in its scope; null without `focus`. */
-internal fun RenderNode.focusAlignment(focus: ImageProperties.Focus?): FocusAlignment? {
-    focus ?: return null
-    fun axis(raw: String?): Float = when {
-        raw == null -> 0.5f
-        runtime.propertyResolver.containsExpression(raw) -> focusValue(resolve(raw))
-        else -> focusValue(raw)
-    }
-    return FocusAlignment(axis(focus.x), axis(focus.y))
 }
 
 /** `image` (UIImageView, clipsToBounds, aspect fill by default), loaded with Coil. */
@@ -120,13 +77,7 @@ internal object ImageKind : ComponentKind {
         // A `photo://` reference (photos.md): the stored file, or nothing once it is deleted.
         val photoId = dev.app8.engine.runtime.PhotoStore.photoId(ref?.url) ?: dev.app8.engine.runtime.PhotoStore.photoId(ref?.name)
         val photoGeneration = if (photoId != null) dev.app8.engine.runtime.PhotoStore.generation.collectAsState().value else 0
-        val (scale, centred) = style?.contentMode.toScale(ContentMode.scaleAspectFill)
-        // `focus` moves an aspect-fill crop; other content modes ignore it.
-        val alignment: Alignment = if ((style?.contentMode ?: ContentMode.scaleAspectFill) == ContentMode.scaleAspectFill) {
-            node.focusAlignment((node.content.properties as? ImageProperties)?.focus) ?: centred
-        } else {
-            centred
-        }
+        val (scale, alignment) = style?.contentMode.toScale(ContentMode.scaleAspectFill)
         val tint = env.color(style?.tintColor, node)
         val template = style?.renderingMode == ImageStyle.RenderingMode.alwaysTemplate
         var m = modifier.clipToBounds()

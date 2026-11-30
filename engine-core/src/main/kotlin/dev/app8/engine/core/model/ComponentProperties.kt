@@ -38,18 +38,7 @@ internal fun decodeButtonProperties(c: Cursor): ButtonProperties {
     return ButtonProperties(c.optString("text") ?: "", c.optScalar("isEnabled"), c.optScalar("isSelected"))
 }
 
-public data class ImageProperties(
-    val type: Type,
-    val model: Model,
-    /** `focus` (0.7.21): the point a `scaleAspectFill` crop keeps in view. */
-    val focus: Focus? = null,
-) {
-    /**
-     * `focus.x` / `focus.y` as written: a number's JSON text or an expression; null when
-     * missing or not a number/string. Resolved at render time (clamped 0…1, else 0.5).
-     */
-    public data class Focus(val x: String? = null, val y: String? = null)
-
+public data class ImageProperties(val type: Type, val model: Model) {
     @Suppress("EnumEntryName")
     public enum class Type { localAsset, remoteAsset, none }
 
@@ -73,14 +62,7 @@ internal fun decodeImageProperties(c: Cursor): ImageProperties {
         ImageProperties.Type.remoteAsset -> ImageProperties.Model.RemoteAsset(decodeAsset(c))
         ImageProperties.Type.none -> ImageProperties.Model.None
     }
-    // New in 0.7.21: decoded leniently; a mistyped focus centres, never an error.
-    val focus = c.attempt { cur ->
-        cur.opt("focus") { f ->
-            f.obj()
-            ImageProperties.Focus(f.attempt { it.optScalar("x") }, f.attempt { it.optScalar("y") })
-        }
-    }
-    return ImageProperties(type, model, focus)
+    return ImageProperties(type, model)
 }
 
 public data class IconProperties(

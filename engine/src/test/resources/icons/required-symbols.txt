@@ -97,6 +97,3 @@ staroflife
 return
 wallet.pass
 humidity
-# Tap menus and the anchored photo chooser (0.7.21)
-photo.on.rectangle
-plus.square.on.square
