@@ -172,6 +172,10 @@ internal fun NodeView(node: RenderNode) {
         val indication = if (PressFeedback.wanted(content)) pressIndication(cornerOf(node, style, props, env)) else null
         m = m.then(tapModifier(node, content, indication = indication))
     }
+    // `content.gestures.pan` on the view container (inert on specialized components, as on iOS).
+    // Inside the tap modifier, so a drag it claims cancels the tap before the tap sees it.
+    val pan = content.gestures?.pan?.takeIf { it.hasBindings }
+    if (enabled && pan != null && kind == dev.app8.engine.render.components.ViewKind) m = m.panBinding(node, pan)
 
     CompositionLocalProvider(LocalInteractionEnabled provides enabled) {
         kind.Render(node, m)
