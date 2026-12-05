@@ -478,7 +478,7 @@ internal class ActionDispatcher(
 
     private fun showAlert(node: RenderNode, action: Action, context: VariableContext) {
         val buttons = action.alertActions?.map { a ->
-            AlertRequest.Button(a.title, a.style ?: Action.AlertActionStyle.default) { a.action?.let { run(node, listOf(it), context) } }
+            AlertRequest.Button(a.title, a.style ?: Action.AlertActionStyle.default) { if (a.actions.isNotEmpty()) run(node, a.actions, context) }
         } ?: listOf(AlertRequest.Button("OK", Action.AlertActionStyle.default) {})
         host.alert(AlertRequest(action.alertTitle?.let { node.string(it, context) }, action.alertMessage?.let { node.string(it, context) }, buttons))
     }

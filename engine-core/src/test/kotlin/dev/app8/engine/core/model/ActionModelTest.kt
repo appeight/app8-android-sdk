@@ -46,9 +46,9 @@ class ActionModelTest {
               "action": { "type": "updateVariable", "variableName": "confirmed", "value": true } } ] }
             """,
         )
-        assertEquals(Action.Type.updateVariable, a.alertActions!![0].action?.type)
-        assertEquals("confirmed", a.alertActions!![0].action?.variableName)
-        assertEquals(JsonPrimitive(true), a.alertActions!![0].action?.value)
+        assertEquals(Action.Type.updateVariable, a.alertActions!![0].actions.firstOrNull()?.type)
+        assertEquals("confirmed", a.alertActions!![0].actions.firstOrNull()?.variableName)
+        assertEquals(JsonPrimitive(true), a.alertActions!![0].actions.firstOrNull()?.value)
     }
 
     @Test
@@ -131,5 +131,16 @@ class ActionModelTest {
         assertNull(on.grabber)
         val off = action("""{ "type": "navigation", "nextScreen": "x", "presentation": "pageSheet", "grabber": false }""")
         assertEquals(false, off.grabber)
+    }
+
+    @Test fun alertButtonRunsAListOfActions() {
+        val a = action("""
+            { "type": "showAlert", "alertActions": [ { "title": "Cancel", "style": "cancel" },
+              { "title": "Delete", "style": "destructive", "action": [
+                { "type": "updateVariable", "variableName": "items", "value": [] },
+                { "type": "request", "method": "DELETE", "url": "https://example.com/items" } ] } ] }
+        """)
+        assertEquals(emptyList<Action.Type>(), a.alertActions!![0].actions.map { it.type })
+        assertEquals(listOf(Action.Type.updateVariable, Action.Type.request), a.alertActions!![1].actions.map { it.type })
     }
 }

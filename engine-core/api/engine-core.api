@@ -1095,15 +1095,15 @@ public final class dev/app8/engine/core/model/Action {
 }
 
 public final class dev/app8/engine/core/model/Action$AlertAction {
-	public fun <init> (Ljava/lang/String;Ldev/app8/engine/core/model/Action$AlertActionStyle;Ldev/app8/engine/core/model/Action;)V
-	public synthetic fun <init> (Ljava/lang/String;Ldev/app8/engine/core/model/Action$AlertActionStyle;Ldev/app8/engine/core/model/Action;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun <init> (Ljava/lang/String;Ldev/app8/engine/core/model/Action$AlertActionStyle;Ljava/util/List;)V
+	public synthetic fun <init> (Ljava/lang/String;Ldev/app8/engine/core/model/Action$AlertActionStyle;Ljava/util/List;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun component1 ()Ljava/lang/String;
 	public final fun component2 ()Ldev/app8/engine/core/model/Action$AlertActionStyle;
-	public final fun component3 ()Ldev/app8/engine/core/model/Action;
-	public final fun copy (Ljava/lang/String;Ldev/app8/engine/core/model/Action$AlertActionStyle;Ldev/app8/engine/core/model/Action;)Ldev/app8/engine/core/model/Action$AlertAction;
-	public static synthetic fun copy$default (Ldev/app8/engine/core/model/Action$AlertAction;Ljava/lang/String;Ldev/app8/engine/core/model/Action$AlertActionStyle;Ldev/app8/engine/core/model/Action;ILjava/lang/Object;)Ldev/app8/engine/core/model/Action$AlertAction;
+	public final fun component3 ()Ljava/util/List;
+	public final fun copy (Ljava/lang/String;Ldev/app8/engine/core/model/Action$AlertActionStyle;Ljava/util/List;)Ldev/app8/engine/core/model/Action$AlertAction;
+	public static synthetic fun copy$default (Ldev/app8/engine/core/model/Action$AlertAction;Ljava/lang/String;Ldev/app8/engine/core/model/Action$AlertActionStyle;Ljava/util/List;ILjava/lang/Object;)Ldev/app8/engine/core/model/Action$AlertAction;
 	public fun equals (Ljava/lang/Object;)Z
-	public final fun getAction ()Ldev/app8/engine/core/model/Action;
+	public final fun getActions ()Ljava/util/List;
 	public final fun getStyle ()Ldev/app8/engine/core/model/Action$AlertActionStyle;
 	public final fun getTitle ()Ljava/lang/String;
 	public fun hashCode ()I

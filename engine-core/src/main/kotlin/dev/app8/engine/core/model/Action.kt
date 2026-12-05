@@ -137,7 +137,8 @@ public data class Action(
     @Suppress("EnumEntryName")
     public enum class VariableScope { component, screen, app, all }
 
-    public data class AlertAction(val title: String, val style: AlertActionStyle? = null, val action: Action? = null)
+    /** `action` is one action or a list, run in order, like every other trigger. */
+    public data class AlertAction(val title: String, val style: AlertActionStyle? = null, val actions: List<Action> = emptyList())
 
     @Suppress("EnumEntryName")
     public enum class AlertActionStyle { default, cancel, destructive }
@@ -231,7 +232,7 @@ private fun decodeAlertAction(c: Cursor): Action.AlertAction {
     return Action.AlertAction(
         title = c.reqString("title"),
         style = c.optEnum<Action.AlertActionStyle>("style"),
-        action = c.opt("action", ::decodeAction),
+        actions = c.opt("action", ::decodeActionList) ?: emptyList(),
     )
 }
 
