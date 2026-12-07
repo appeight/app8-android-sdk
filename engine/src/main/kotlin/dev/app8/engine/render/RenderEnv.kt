@@ -53,12 +53,16 @@ internal class RenderEnv(
     private val measurer: TextMeasurer,
     private val fonts: App8FontProvider,
     private val sizer: TextSizer,
+    /** The host's layout direction: wrapping stacks and flow collections flow from its leading edge. */
+    val layoutDirection: androidx.compose.ui.unit.LayoutDirection = androidx.compose.ui.unit.LayoutDirection.Ltr,
 ) {
+    val isRtl: Boolean get() = layoutDirection == androidx.compose.ui.unit.LayoutDirection.Rtl
+
     val styles = StyleResolver(runtime.styles)
 
     /** This environment for [appearance] (a screen with its own `userInterfaceStyle`). */
     fun withAppearance(appearance: App8Appearance): RenderEnv =
-        if (appearance == this.appearance) this else RenderEnv(runtime, appearance, density, measurer, fonts, sizer)
+        if (appearance == this.appearance) this else RenderEnv(runtime, appearance, density, measurer, fonts, sizer, layoutDirection)
     val isDark: Boolean get() = appearance.isDark
 
     /** UIColor.label. */

@@ -81,7 +81,21 @@ public data class StackSpec(
     val distribution: StackDistribution = StackDistribution.FILL,
     /** `style.layoutMargins`: the arranged subviews sit inside these (UIKit `isLayoutMarginsRelativeArrangement`). */
     val margins: StackMargins = StackMargins.ZERO,
-)
+    /**
+     * `properties.wrap` on a horizontal stack (since 0.7.25): children flow onto new lines
+     * (stack-view.md, "Wrapping"); [distribution] does not apply. A vertical stack ignores it.
+     */
+    val wrap: Boolean = false,
+    /** Points between the lines of a wrapping stack; null is [spacing]. */
+    val lineSpacing: Double? = null,
+    /** Where each line of a wrapping stack sits along the axis. */
+    val lineAlignment: FlowLineAlignment = FlowLineAlignment.LEADING,
+    /** Right-to-left layout direction: a wrapping stack flows from the right edge. */
+    val rtl: Boolean = false,
+) {
+    /** A horizontal stack that wraps its children onto lines. */
+    val wraps: Boolean get() = wrap && axis == StackAxis.HORIZONTAL
+}
 
 /** A stack's layout margins in points; `leading` / `trailing` follow the layout direction. */
 public data class StackMargins(

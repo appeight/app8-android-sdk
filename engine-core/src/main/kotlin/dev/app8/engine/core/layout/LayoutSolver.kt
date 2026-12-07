@@ -92,15 +92,20 @@ public fun solveLayout(
 ): LayoutResult {
     val measurements = Measurements()
     var previous: Map<String, Frame>? = null
+    var previousWidths: Map<String, Double>? = null
     var pass: LayoutPass? = null
     var count = 0
-    while (count < max(1, maxPasses)) {
+    // Wrapping stacks break their lines with the frames of the previous pass (the first lays
+    // every item on one line to measure it), so they may need two more passes.
+    val limit = max(1, maxPasses) + if (hasWrap(root)) WRAP_EXTRA_PASSES else 0
+    while (count < limit) {
         count++
-        val p = LayoutPass(root, frame, safeArea, keyboardHeight, scale, resolveExpression, previous, measurements)
+        val p = LayoutPass(root, frame, safeArea, keyboardHeight, scale, resolveExpression, previous, previousWidths, measurements)
         p.run()
         val stable = previous != null && p.frames == previous
         pass = p
         previous = p.frames
+        previousWidths = p.widths
         if (stable) break
         // Another pass only changes something if a nested safe-area inset was
         // read (it came from the previous frames) or some intrinsic size
@@ -108,11 +113,16 @@ public fun solveLayout(
         val remeasureChanges = p.measured.any { (node, used) ->
             measurements.measure(node, p.frames.getValue(node.key).width) != used
         }
-        if (!p.insetsUsed && !remeasureChanges) break
+        if (!p.insetsUsed && !remeasureChanges && !p.wrapLinesChanged()) break
     }
     val p = pass!!
     return LayoutResult(p.frames, p.contentSizes, p.contentHeight, count, p.parents, p.conflicts.distinct())
 }
+
+private const val WRAP_EXTRA_PASSES = 2
+
+private fun hasWrap(node: LayoutNode): Boolean =
+    (node.stack?.wraps == true && !node.opaque) || (!node.opaque && node.children.any(::hasWrap))
 
 /**
  * A required constraint that conflicted with the required constraints added before it. Like
@@ -157,6 +167,18 @@ private const val CONTENT_FIT = 1.0
 
 /** UIStackView keeps its cross size at its largest arranged subview for non-fill alignments. */
 private const val STACK_SPANNING_FIT = 51.0
+
+/**
+ * A wrapping stack keeps every line inside its width: only a stack without a width of its own
+ * grows to its widest line (below every content priority, so items keep their size).
+ */
+private const val WRAP_LINE_FIT = 45.0
+
+/**
+ * A wrapping stack, and each item in it, is never wider than its container: above compression
+ * resistance, so a wide item is capped (its label wraps or truncates), below required.
+ */
+private const val WRAP_CAP = 999.0
 
 /** Index tie-break between equal priorities in a `fill` stack: earlier views stretch and shrink first. */
 private const val FILL_TIE_BREAK = 0.001
@@ -277,6 +299,8 @@ private class LayoutPass(
     private val scale: Double,
     private val resolveExpression: (String) -> Double?,
     private val previous: Map<String, Frame>?,
+    /** The previous pass's unsnapped widths: wrapping stacks break their lines with them. */
+    private val previousWidths: Map<String, Double>?,
     private val measurements: Measurements,
 ) {
     private val solver = Solver(removable = false)
@@ -289,10 +313,22 @@ private class LayoutPass(
     var insetsUsed = false
         private set
 
+    /** The lines (indices among the visible children) each wrapping stack was laid out in. */
+    private val wrapLines = HashMap<NodeInfo, List<IntRange>>()
+
+    /** Whether this pass's frames break some wrapping stack into other lines than it used. */
+    fun wrapLinesChanged(): Boolean = wrapLines.any { (info, used) -> linesOf(info, widths) != used }
+
     /** The intrinsic sizes this pass used. */
     val measured = LinkedHashMap<LayoutNode, Size?>()
 
     lateinit var frames: Map<String, Frame>
+
+    /**
+     * Each view's solved width before snapping to the pixel grid: line breaking compares sums of
+     * widths, and snapping each one separately could push a line that fits over its width.
+     */
+    lateinit var widths: Map<String, Double>
     lateinit var contentSizes: Map<String, Size>
     val parents = HashMap<String, String>()
     var contentHeight = 0.0
@@ -320,7 +356,9 @@ private class LayoutPass(
 
         for (info in infos) {
             if (info.parent != null) installFor(info)
-            if (info.node.stack != null && !info.node.opaque) installStack(info)
+            if (info.node.stack != null && !info.node.opaque) {
+                if (info.node.stack.wraps) installWrapStack(info) else installStack(info)
+            }
             installIntrinsic(info)
         }
 
@@ -719,6 +757,94 @@ private class LayoutPass(
         }
     }
 
+    /**
+     * A wrapping stack's lines from a pass's [widths]: its inner width and each visible child's
+     * width. One line when a width is not known yet (the first pass measures the items).
+     */
+    private fun linesOf(info: NodeInfo, widths: Map<String, Double>?): List<IntRange> {
+        val s = info.node.stack!!
+        val items = info.children.filter { !it.node.hidden }
+        if (items.isEmpty()) return emptyList()
+        val stackWidth = widths?.get(info.node.key) ?: return listOf(items.indices)
+        val itemWidths = items.map { widths[it.node.key] ?: return listOf(items.indices) }
+        return FlowLayout.lines(itemWidths, stackWidth - s.margins.leading - s.margins.trailing, s.spacing)
+    }
+
+    /**
+     * `wrap: true` (stack-view.md, "Wrapping"): the visible children in lines from the
+     * previous pass's frames ([linesOf]). On a line items are chained [StackSpec.spacing]
+     * apart from the leading edge (the right edge right to left) and the line is aligned by
+     * [StackSpec.lineAlignment]; a line is as tall as its tallest item, items sit in it by
+     * [StackSpec.alignment], and the stack hugs its lines and layout margins. Hidden children
+     * take no part.
+     */
+    private fun installWrapStack(info: NodeInfo) {
+        val s = info.node.stack!!
+        val sv = info.box
+        val eq = LayoutRelation.EQUAL
+        val m = s.margins
+        val left = if (s.rtl) m.trailing else m.leading
+        val right = if (s.rtl) m.leading else m.trailing
+        val innerLeft = sv.x + left
+        val innerRight = sv.x + sv.w - right
+        val items = info.children.filter { !it.node.hidden }
+
+        // Never wider than the container; each item capped at the inner width.
+        info.parent?.let { add(sv.attr(TRAILING), LayoutRelation.LESS_OR_EQUAL, it.container.attr(TRAILING), WRAP_CAP) }
+        for (c in items) add(Expression.of(c.box.w), LayoutRelation.LESS_OR_EQUAL, innerRight - innerLeft, WRAP_CAP)
+
+        val lines = linesOf(info, previousWidths)
+        wrapLines[info] = lines
+        if (lines.isEmpty()) {
+            add(Expression.of(sv.h), eq, m.top + m.bottom, LayoutPriority.DEFAULT_LOW.toDouble())
+            return
+        }
+        val lineSpacing = s.lineSpacing ?: s.spacing
+        var top: Expression = sv.y + m.top
+        for ((n, range) in lines.withIndex()) {
+            val line = range.map { items[it] }
+            val h = Variable("${info.node.key}.line$n.h")
+            add(Expression.of(h), LayoutRelation.GREATER_OR_EQUAL, 0.0, 1000.0)
+            add(Expression.of(h), eq, 0.0, STACK_SPANNING_FIT)
+            for ((j, c) in line.withIndex()) {
+                val b = c.box
+                // Chained in flow order from the leading edge.
+                if (j > 0) {
+                    val p = line[j - 1].box
+                    if (s.rtl) add(b.x + b.w, eq, p.x - s.spacing, 1000.0)
+                    else add(Expression.of(b.x), eq, p.x + p.w + s.spacing, 1000.0)
+                }
+                add(Expression.of(b.h), LayoutRelation.LESS_OR_EQUAL, Expression.of(h), 1000.0)
+                when (s.alignment) {
+                    StackAlignment.FILL -> {
+                        add(Expression.of(b.y), eq, top, 1000.0)
+                        add(Expression.of(b.h), eq, Expression.of(h), 1000.0)
+                    }
+                    StackAlignment.LEADING -> add(Expression.of(b.y), eq, top, 1000.0)
+                    StackAlignment.CENTER -> add(b.y + b.h * 0.5, eq, top + h * 0.5, 1000.0)
+                    StackAlignment.TRAILING -> add(b.y + b.h, eq, top + h, 1000.0)
+                }
+            }
+            val leftmost = (if (s.rtl) line.last() else line.first()).box
+            val rightmost = (if (s.rtl) line.first() else line.last()).box
+            val lineLeft = Expression.of(leftmost.x)
+            val lineRight = rightmost.x + rightmost.w
+            val leadingLeft = !s.rtl
+            when (s.lineAlignment) {
+                FlowLineAlignment.LEADING ->
+                    if (leadingLeft) add(lineLeft, eq, innerLeft, 1000.0) else add(lineRight, eq, innerRight, 1000.0)
+                FlowLineAlignment.TRAILING ->
+                    if (leadingLeft) add(lineRight, eq, innerRight, 1000.0) else add(lineLeft, eq, innerLeft, 1000.0)
+                FlowLineAlignment.CENTER -> add(lineLeft + lineRight, eq, innerLeft + innerRight, 1000.0)
+            }
+            // A stack without a width of its own is as wide as its widest line.
+            add(lineLeft, LayoutRelation.GREATER_OR_EQUAL, innerLeft, WRAP_LINE_FIT)
+            add(lineRight, LayoutRelation.LESS_OR_EQUAL, innerRight, WRAP_LINE_FIT)
+            top = top + h + (if (n < lines.size - 1) lineSpacing else 0.0)
+        }
+        add(sv.y + sv.h, eq, top + m.bottom, 1000.0)
+    }
+
     // endregion
 
     // region intrinsic size
@@ -771,16 +897,19 @@ private class LayoutPass(
 
     private fun collect(rootInfo: NodeInfo) {
         val out = LinkedHashMap<String, Frame>()
+        val raw = HashMap<String, Double>()
         val sizes = LinkedHashMap<String, Size>()
         var bottom = 0.0
         for (info in infos) {
             val b = info.box
             val f = Frame(snap(b.x.value), snap(b.y.value), snap(b.w.value), snap(b.h.value))
             out[info.node.key] = f
+            raw[info.node.key] = b.w.value
             if (info !== rootInfo && extendsContent(info, rootInfo)) bottom = max(bottom, f.maxY)
             info.content?.let { sizes[info.node.key] = Size(snap(it.w.value), snap(it.h.value)) }
         }
         frames = out
+        widths = raw
         contentSizes = sizes
         val rf = out.getValue(rootInfo.node.key)
         contentHeight = bounds.height ?: max(rf.height, bottom - rf.y)

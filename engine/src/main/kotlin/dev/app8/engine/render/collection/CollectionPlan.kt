@@ -1,5 +1,7 @@
 package dev.app8.engine.render.collection
 
+import dev.app8.engine.core.layout.FlowLayout
+import dev.app8.engine.core.layout.FlowLineAlignment
 import dev.app8.engine.core.model.CollectionLayout
 import kotlin.math.max
 import kotlin.math.roundToInt
@@ -17,7 +19,8 @@ internal data class Insets(val top: Double = 0.0, val left: Double = 0.0, val bo
     }
 }
 
-internal enum class SectionKind { VERTICAL, GRID, HORIZONTAL }
+/** [FLOW]: items as wide as their content, wrapped onto lines (collections.md, "Flow"; 0.7.25). */
+internal enum class SectionKind { VERTICAL, GRID, HORIZONTAL, FLOW }
 
 /** `UICollectionLayoutSectionOrthogonalScrollingBehavior`: continuous, groupPaging, groupPagingCentered. */
 internal enum class Paging { CONTINUOUS, LEADING, CENTERED }
@@ -46,6 +49,7 @@ internal data class SectionStyle(
     val paging: Paging = Paging.CONTINUOUS,
     val hasHeader: Boolean = false,
     val headerInset: Double = 0.0,
+    val lineAlignment: FlowLineAlignment = FlowLineAlignment.LEADING,
 )
 
 /** A row of the outer (vertical) lazy list. Gaps are padding inside the row, so they scroll with it. */
@@ -65,7 +69,7 @@ internal sealed interface RowSpec {
         override val contentType: String get() = "header"
     }
 
-    /** One item (vertical) or one grid row ([items] are indices in the section). */
+    /** One item (vertical), one grid row or one flow line ([items] are indices in the section). */
     data class Items(
         override val section: Int,
         val items: IntRange,
@@ -151,6 +155,19 @@ internal object CollectionPlan {
                 // Section headers (groupBy / sectionDefinitions) above each section's rows.
                 hasHeader = hasHeader,
             )
+            CollectionLayout.LayoutType.flow -> SectionStyle(
+                kind = SectionKind.FLOW,
+                insets = sectionInsets,
+                itemSpacing = config.itemSpacing ?: 0.0,
+                lineSpacing = config.lineSpacing ?: config.itemSpacing ?: 0.0,
+                itemHeight = config.itemHeight,
+                hasHeader = hasHeader,
+                lineAlignment = when (config.lineAlignment) {
+                    CollectionLayout.LineAlignment.center -> FlowLineAlignment.CENTER
+                    CollectionLayout.LineAlignment.trailing -> FlowLineAlignment.TRAILING
+                    else -> FlowLineAlignment.LEADING
+                },
+            )
             CollectionLayout.LayoutType.horizontal -> SectionStyle(
                 kind = SectionKind.HORIZONTAL,
                 insets = sectionInsets,
@@ -225,6 +242,7 @@ internal object CollectionPlan {
     /**
      * Section/index mapping: the outer list's rows for [counts] items per section. Item gaps
      * are the top padding of the following row; section insets pad the first and last rows.
+     * [flowLines] gives a flow section's lines (from its measured item widths, [flowLines]).
      */
     fun rows(
         counts: List<Int>,
@@ -232,6 +250,7 @@ internal object CollectionPlan {
         sectionKey: (Int) -> String,
         itemKey: (section: Int, item: Int) -> String,
         contentType: (section: Int, item: Int) -> String,
+        flowLines: (section: Int) -> List<IntRange> = { emptyList() },
     ): List<RowSpec> {
         val out = ArrayList<RowSpec>()
         for ((s, count) in counts.withIndex()) {
@@ -252,6 +271,10 @@ internal object CollectionPlan {
                     }
                 }
                 SectionKind.HORIZONTAL -> if (count > 0) out += RowSpec.Strip(s, "s:$s:$sk", 0.0, 0.0)
+                SectionKind.FLOW -> for ((n, line) in flowLines(s).withIndex()) {
+                    if (line.isEmpty()) continue
+                    out += RowSpec.Items(s, line, "f:" + itemKey(s, line.first), "flow", if (n == 0) 0.0 else st.lineSpacing, 0.0)
+                }
             }
             if (out.size == start) continue
             // Section insets: top above the first item (below the header), bottom after the last row.
@@ -309,6 +332,39 @@ internal object CollectionPlan {
      */
     fun gridRowFill(g: GridGeometry, naturalHeights: List<Double>): Double? =
         g.cellHeight ?: naturalHeights.maxOrNull()?.takeIf { it > 0.0 }
+
+    /** A flow section's line width: the collection's width minus the left and right insets. */
+    fun flowLineWidth(width: Double, st: SectionStyle): Double = (width - st.insets.left - st.insets.right).coerceAtLeast(0.0)
+
+    /**
+     * A flow section's lines for its items' measured widths; a null width is an item that
+     * takes no room (its template root is hidden): it joins the line of the item before it
+     * without adding spacing, so it keeps its place in the data order.
+     */
+    fun flowLines(widths: List<Double?>, lineWidth: Double, spacing: Double): List<IntRange> {
+        val shown = widths.indices.filter { widths[it] != null }
+        if (shown.isEmpty()) return if (widths.isEmpty()) emptyList() else listOf(widths.indices)
+        val lines = FlowLayout.lines(shown.map { widths[it]!! }, lineWidth, spacing)
+        return lines.mapIndexed { n, r ->
+            val start = if (n == 0) 0 else shown[r.first]
+            val end = if (n == lines.size - 1) widths.size - 1 else shown[lines[n + 1].first] - 1
+            start..end
+        }
+    }
+
+    /**
+     * The left x of each item of a flow line in a collection [width] points wide (null widths
+     * take no room): the line's own offsets ([FlowLayout.lineOffsets]) shifted by the leading
+     * inset, `left` on the left, or on the right edge right to left.
+     */
+    fun flowLineXs(widths: List<Double?>, width: Double, st: SectionStyle, rtl: Boolean): List<Double> {
+        val lineWidth = flowLineWidth(width, st)
+        val shown = widths.filterNotNull()
+        val xs = FlowLayout.lineOffsets(shown, lineWidth, st.itemSpacing, st.lineAlignment, rtl)
+        val origin = if (rtl) st.insets.right else st.insets.left
+        var k = 0
+        return widths.map { w -> if (w == null) origin else origin + xs[k++] }
+    }
 
     /** Top-level horizontal item width: fixed, self-sizing (null) or the section's full width. */
     fun horizontalItemWidth(width: Double, st: SectionStyle): Double? = when {

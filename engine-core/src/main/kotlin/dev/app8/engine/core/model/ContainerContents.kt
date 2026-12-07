@@ -301,9 +301,15 @@ public data class CollectionLayout(
     val itemWidthAuto: Boolean = false,
     /** `itemHeight: "fill"`: the collection's frame height minus vertical insets ([itemHeight] stays null). */
     val itemHeightFill: Boolean = false,
+    /** `lineAlignment` of a `flow` layout (0.7.25); null is leading. */
+    val lineAlignment: LineAlignment? = null,
 ) {
+    /** `flow` since 0.7.25 (collections.md, "Flow"). */
     @Suppress("EnumEntryName")
-    public enum class LayoutType { vertical, horizontal, grid }
+    public enum class LayoutType { vertical, horizontal, grid, flow }
+
+    @Suppress("EnumEntryName")
+    public enum class LineAlignment { leading, center, trailing }
 
     @Suppress("EnumEntryName")
     public enum class SeparatorStyle { none, full, inset }
@@ -413,6 +419,7 @@ internal fun decodeCollectionLayout(c: Cursor): CollectionLayout {
         showsScrollIndicator = c.optBool("showsScrollIndicator"),
         scrollEnabled = c.optBool("scrollEnabled"),
         currentPageVariable = c.optString("currentPageVariable"),
+        lineAlignment = c.optEnum<CollectionLayout.LineAlignment>("lineAlignment"),
     )
 }
 

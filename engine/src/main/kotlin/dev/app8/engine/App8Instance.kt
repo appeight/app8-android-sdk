@@ -178,8 +178,9 @@ public class App8Instance internal constructor(
         val fonts = fontProvider
         val scaling = textScaling
         val styles = runtime.styles
-        val env = remember(appearance, density, measurer, fonts, scaling, styles) {
-            RenderEnv(runtime, appearance, density, measurer, fonts, TextSizer.of(scaling, density))
+        val layoutDirection = androidx.compose.ui.platform.LocalLayoutDirection.current
+        val env = remember(appearance, density, measurer, fonts, scaling, styles, layoutDirection) {
+            RenderEnv(runtime, appearance, density, measurer, fonts, TextSizer.of(scaling, density), layoutDirection)
         }
         val context = LocalContext.current
         val view = LocalView.current

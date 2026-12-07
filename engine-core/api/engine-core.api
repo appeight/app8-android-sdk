@@ -430,6 +430,28 @@ public final class dev/app8/engine/core/layout/EdgeInsets$Companion {
 	public final fun getZERO ()Ldev/app8/engine/core/layout/EdgeInsets;
 }
 
+public final class dev/app8/engine/core/layout/FlowLayout {
+	public static final field INSTANCE Ldev/app8/engine/core/layout/FlowLayout;
+	public final fun capped (DD)D
+	public final fun lineOffsets (Ljava/util/List;DDLdev/app8/engine/core/layout/FlowLineAlignment;Z)Ljava/util/List;
+	public static synthetic fun lineOffsets$default (Ldev/app8/engine/core/layout/FlowLayout;Ljava/util/List;DDLdev/app8/engine/core/layout/FlowLineAlignment;ZILjava/lang/Object;)Ljava/util/List;
+	public final fun lines (Ljava/util/List;DD)Ljava/util/List;
+}
+
+public final class dev/app8/engine/core/layout/FlowLineAlignment : java/lang/Enum {
+	public static final field CENTER Ldev/app8/engine/core/layout/FlowLineAlignment;
+	public static final field Companion Ldev/app8/engine/core/layout/FlowLineAlignment$Companion;
+	public static final field LEADING Ldev/app8/engine/core/layout/FlowLineAlignment;
+	public static final field TRAILING Ldev/app8/engine/core/layout/FlowLineAlignment;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Ldev/app8/engine/core/layout/FlowLineAlignment;
+	public static fun values ()[Ldev/app8/engine/core/layout/FlowLineAlignment;
+}
+
+public final class dev/app8/engine/core/layout/FlowLineAlignment$Companion {
+	public final fun parse (Ljava/lang/String;)Ldev/app8/engine/core/layout/FlowLineAlignment;
+}
+
 public final class dev/app8/engine/core/layout/Frame {
 	public fun <init> (DDDD)V
 	public final fun component1 ()D
@@ -730,21 +752,30 @@ public final class dev/app8/engine/core/layout/StackMargins$Companion {
 
 public final class dev/app8/engine/core/layout/StackSpec {
 	public fun <init> ()V
-	public fun <init> (Ldev/app8/engine/core/layout/StackAxis;DLdev/app8/engine/core/layout/StackAlignment;Ldev/app8/engine/core/layout/StackDistribution;Ldev/app8/engine/core/layout/StackMargins;)V
-	public synthetic fun <init> (Ldev/app8/engine/core/layout/StackAxis;DLdev/app8/engine/core/layout/StackAlignment;Ldev/app8/engine/core/layout/StackDistribution;Ldev/app8/engine/core/layout/StackMargins;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun <init> (Ldev/app8/engine/core/layout/StackAxis;DLdev/app8/engine/core/layout/StackAlignment;Ldev/app8/engine/core/layout/StackDistribution;Ldev/app8/engine/core/layout/StackMargins;ZLjava/lang/Double;Ldev/app8/engine/core/layout/FlowLineAlignment;Z)V
+	public synthetic fun <init> (Ldev/app8/engine/core/layout/StackAxis;DLdev/app8/engine/core/layout/StackAlignment;Ldev/app8/engine/core/layout/StackDistribution;Ldev/app8/engine/core/layout/StackMargins;ZLjava/lang/Double;Ldev/app8/engine/core/layout/FlowLineAlignment;ZILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun component1 ()Ldev/app8/engine/core/layout/StackAxis;
 	public final fun component2 ()D
 	public final fun component3 ()Ldev/app8/engine/core/layout/StackAlignment;
 	public final fun component4 ()Ldev/app8/engine/core/layout/StackDistribution;
 	public final fun component5 ()Ldev/app8/engine/core/layout/StackMargins;
-	public final fun copy (Ldev/app8/engine/core/layout/StackAxis;DLdev/app8/engine/core/layout/StackAlignment;Ldev/app8/engine/core/layout/StackDistribution;Ldev/app8/engine/core/layout/StackMargins;)Ldev/app8/engine/core/layout/StackSpec;
-	public static synthetic fun copy$default (Ldev/app8/engine/core/layout/StackSpec;Ldev/app8/engine/core/layout/StackAxis;DLdev/app8/engine/core/layout/StackAlignment;Ldev/app8/engine/core/layout/StackDistribution;Ldev/app8/engine/core/layout/StackMargins;ILjava/lang/Object;)Ldev/app8/engine/core/layout/StackSpec;
+	public final fun component6 ()Z
+	public final fun component7 ()Ljava/lang/Double;
+	public final fun component8 ()Ldev/app8/engine/core/layout/FlowLineAlignment;
+	public final fun component9 ()Z
+	public final fun copy (Ldev/app8/engine/core/layout/StackAxis;DLdev/app8/engine/core/layout/StackAlignment;Ldev/app8/engine/core/layout/StackDistribution;Ldev/app8/engine/core/layout/StackMargins;ZLjava/lang/Double;Ldev/app8/engine/core/layout/FlowLineAlignment;Z)Ldev/app8/engine/core/layout/StackSpec;
+	public static synthetic fun copy$default (Ldev/app8/engine/core/layout/StackSpec;Ldev/app8/engine/core/layout/StackAxis;DLdev/app8/engine/core/layout/StackAlignment;Ldev/app8/engine/core/layout/StackDistribution;Ldev/app8/engine/core/layout/StackMargins;ZLjava/lang/Double;Ldev/app8/engine/core/layout/FlowLineAlignment;ZILjava/lang/Object;)Ldev/app8/engine/core/layout/StackSpec;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getAlignment ()Ldev/app8/engine/core/layout/StackAlignment;
 	public final fun getAxis ()Ldev/app8/engine/core/layout/StackAxis;
 	public final fun getDistribution ()Ldev/app8/engine/core/layout/StackDistribution;
+	public final fun getLineAlignment ()Ldev/app8/engine/core/layout/FlowLineAlignment;
+	public final fun getLineSpacing ()Ljava/lang/Double;
 	public final fun getMargins ()Ldev/app8/engine/core/layout/StackMargins;
+	public final fun getRtl ()Z
 	public final fun getSpacing ()D
+	public final fun getWrap ()Z
+	public final fun getWraps ()Z
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
@@ -1750,8 +1781,8 @@ public final class dev/app8/engine/core/model/CollectionContent : dev/app8/engin
 
 public final class dev/app8/engine/core/model/CollectionLayout {
 	public fun <init> ()V
-	public fun <init> (Ldev/app8/engine/core/model/CollectionLayout$LayoutType;Ljava/lang/Double;Ljava/lang/Double;Ldev/app8/engine/core/model/EdgeInsets;Ljava/lang/Integer;Ljava/lang/Double;Ljava/lang/Integer;Ljava/lang/Double;Ljava/lang/Double;Ljava/lang/Double;Ljava/lang/Double;Ljava/lang/Double;Ldev/app8/engine/core/model/CollectionLayout$SeparatorStyle;Ljava/lang/Boolean;Ljava/lang/Boolean;Ldev/app8/engine/core/model/CollectionLayout$PagingStyle;Ljava/lang/Boolean;Ljava/lang/Boolean;Ljava/lang/String;ZZZ)V
-	public synthetic fun <init> (Ldev/app8/engine/core/model/CollectionLayout$LayoutType;Ljava/lang/Double;Ljava/lang/Double;Ldev/app8/engine/core/model/EdgeInsets;Ljava/lang/Integer;Ljava/lang/Double;Ljava/lang/Integer;Ljava/lang/Double;Ljava/lang/Double;Ljava/lang/Double;Ljava/lang/Double;Ljava/lang/Double;Ldev/app8/engine/core/model/CollectionLayout$SeparatorStyle;Ljava/lang/Boolean;Ljava/lang/Boolean;Ldev/app8/engine/core/model/CollectionLayout$PagingStyle;Ljava/lang/Boolean;Ljava/lang/Boolean;Ljava/lang/String;ZZZILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun <init> (Ldev/app8/engine/core/model/CollectionLayout$LayoutType;Ljava/lang/Double;Ljava/lang/Double;Ldev/app8/engine/core/model/EdgeInsets;Ljava/lang/Integer;Ljava/lang/Double;Ljava/lang/Integer;Ljava/lang/Double;Ljava/lang/Double;Ljava/lang/Double;Ljava/lang/Double;Ljava/lang/Double;Ldev/app8/engine/core/model/CollectionLayout$SeparatorStyle;Ljava/lang/Boolean;Ljava/lang/Boolean;Ldev/app8/engine/core/model/CollectionLayout$PagingStyle;Ljava/lang/Boolean;Ljava/lang/Boolean;Ljava/lang/String;ZZZLdev/app8/engine/core/model/CollectionLayout$LineAlignment;)V
+	public synthetic fun <init> (Ldev/app8/engine/core/model/CollectionLayout$LayoutType;Ljava/lang/Double;Ljava/lang/Double;Ldev/app8/engine/core/model/EdgeInsets;Ljava/lang/Integer;Ljava/lang/Double;Ljava/lang/Integer;Ljava/lang/Double;Ljava/lang/Double;Ljava/lang/Double;Ljava/lang/Double;Ljava/lang/Double;Ldev/app8/engine/core/model/CollectionLayout$SeparatorStyle;Ljava/lang/Boolean;Ljava/lang/Boolean;Ldev/app8/engine/core/model/CollectionLayout$PagingStyle;Ljava/lang/Boolean;Ljava/lang/Boolean;Ljava/lang/String;ZZZLdev/app8/engine/core/model/CollectionLayout$LineAlignment;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun component1 ()Ldev/app8/engine/core/model/CollectionLayout$LayoutType;
 	public final fun component10 ()Ljava/lang/Double;
 	public final fun component11 ()Ljava/lang/Double;
@@ -1767,6 +1798,7 @@ public final class dev/app8/engine/core/model/CollectionLayout {
 	public final fun component20 ()Z
 	public final fun component21 ()Z
 	public final fun component22 ()Z
+	public final fun component23 ()Ldev/app8/engine/core/model/CollectionLayout$LineAlignment;
 	public final fun component3 ()Ljava/lang/Double;
 	public final fun component4 ()Ldev/app8/engine/core/model/EdgeInsets;
 	public final fun component5 ()Ljava/lang/Integer;
@@ -1774,8 +1806,8 @@ public final class dev/app8/engine/core/model/CollectionLayout {
 	public final fun component7 ()Ljava/lang/Integer;
 	public final fun component8 ()Ljava/lang/Double;
 	public final fun component9 ()Ljava/lang/Double;
-	public final fun copy (Ldev/app8/engine/core/model/CollectionLayout$LayoutType;Ljava/lang/Double;Ljava/lang/Double;Ldev/app8/engine/core/model/EdgeInsets;Ljava/lang/Integer;Ljava/lang/Double;Ljava/lang/Integer;Ljava/lang/Double;Ljava/lang/Double;Ljava/lang/Double;Ljava/lang/Double;Ljava/lang/Double;Ldev/app8/engine/core/model/CollectionLayout$SeparatorStyle;Ljava/lang/Boolean;Ljava/lang/Boolean;Ldev/app8/engine/core/model/CollectionLayout$PagingStyle;Ljava/lang/Boolean;Ljava/lang/Boolean;Ljava/lang/String;ZZZ)Ldev/app8/engine/core/model/CollectionLayout;
-	public static synthetic fun copy$default (Ldev/app8/engine/core/model/CollectionLayout;Ldev/app8/engine/core/model/CollectionLayout$LayoutType;Ljava/lang/Double;Ljava/lang/Double;Ldev/app8/engine/core/model/EdgeInsets;Ljava/lang/Integer;Ljava/lang/Double;Ljava/lang/Integer;Ljava/lang/Double;Ljava/lang/Double;Ljava/lang/Double;Ljava/lang/Double;Ljava/lang/Double;Ldev/app8/engine/core/model/CollectionLayout$SeparatorStyle;Ljava/lang/Boolean;Ljava/lang/Boolean;Ldev/app8/engine/core/model/CollectionLayout$PagingStyle;Ljava/lang/Boolean;Ljava/lang/Boolean;Ljava/lang/String;ZZZILjava/lang/Object;)Ldev/app8/engine/core/model/CollectionLayout;
+	public final fun copy (Ldev/app8/engine/core/model/CollectionLayout$LayoutType;Ljava/lang/Double;Ljava/lang/Double;Ldev/app8/engine/core/model/EdgeInsets;Ljava/lang/Integer;Ljava/lang/Double;Ljava/lang/Integer;Ljava/lang/Double;Ljava/lang/Double;Ljava/lang/Double;Ljava/lang/Double;Ljava/lang/Double;Ldev/app8/engine/core/model/CollectionLayout$SeparatorStyle;Ljava/lang/Boolean;Ljava/lang/Boolean;Ldev/app8/engine/core/model/CollectionLayout$PagingStyle;Ljava/lang/Boolean;Ljava/lang/Boolean;Ljava/lang/String;ZZZLdev/app8/engine/core/model/CollectionLayout$LineAlignment;)Ldev/app8/engine/core/model/CollectionLayout;
+	public static synthetic fun copy$default (Ldev/app8/engine/core/model/CollectionLayout;Ldev/app8/engine/core/model/CollectionLayout$LayoutType;Ljava/lang/Double;Ljava/lang/Double;Ldev/app8/engine/core/model/EdgeInsets;Ljava/lang/Integer;Ljava/lang/Double;Ljava/lang/Integer;Ljava/lang/Double;Ljava/lang/Double;Ljava/lang/Double;Ljava/lang/Double;Ljava/lang/Double;Ldev/app8/engine/core/model/CollectionLayout$SeparatorStyle;Ljava/lang/Boolean;Ljava/lang/Boolean;Ldev/app8/engine/core/model/CollectionLayout$PagingStyle;Ljava/lang/Boolean;Ljava/lang/Boolean;Ljava/lang/String;ZZZLdev/app8/engine/core/model/CollectionLayout$LineAlignment;ILjava/lang/Object;)Ldev/app8/engine/core/model/CollectionLayout;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getAspectRatio ()Ljava/lang/Double;
 	public final fun getColumns ()Ljava/lang/Integer;
@@ -1789,6 +1821,7 @@ public final class dev/app8/engine/core/model/CollectionLayout {
 	public final fun getItemWidth ()Ljava/lang/Double;
 	public final fun getItemWidthAuto ()Z
 	public final fun getItemWidthFill ()Z
+	public final fun getLineAlignment ()Ldev/app8/engine/core/model/CollectionLayout$LineAlignment;
 	public final fun getLineSpacing ()Ljava/lang/Double;
 	public final fun getMinItemWidth ()Ljava/lang/Double;
 	public final fun getPagingEnabled ()Ljava/lang/Boolean;
@@ -1804,12 +1837,22 @@ public final class dev/app8/engine/core/model/CollectionLayout {
 }
 
 public final class dev/app8/engine/core/model/CollectionLayout$LayoutType : java/lang/Enum {
+	public static final field flow Ldev/app8/engine/core/model/CollectionLayout$LayoutType;
 	public static final field grid Ldev/app8/engine/core/model/CollectionLayout$LayoutType;
 	public static final field horizontal Ldev/app8/engine/core/model/CollectionLayout$LayoutType;
 	public static final field vertical Ldev/app8/engine/core/model/CollectionLayout$LayoutType;
 	public static fun getEntries ()Lkotlin/enums/EnumEntries;
 	public static fun valueOf (Ljava/lang/String;)Ldev/app8/engine/core/model/CollectionLayout$LayoutType;
 	public static fun values ()[Ldev/app8/engine/core/model/CollectionLayout$LayoutType;
+}
+
+public final class dev/app8/engine/core/model/CollectionLayout$LineAlignment : java/lang/Enum {
+	public static final field center Ldev/app8/engine/core/model/CollectionLayout$LineAlignment;
+	public static final field leading Ldev/app8/engine/core/model/CollectionLayout$LineAlignment;
+	public static final field trailing Ldev/app8/engine/core/model/CollectionLayout$LineAlignment;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Ldev/app8/engine/core/model/CollectionLayout$LineAlignment;
+	public static fun values ()[Ldev/app8/engine/core/model/CollectionLayout$LineAlignment;
 }
 
 public final class dev/app8/engine/core/model/CollectionLayout$PagingStyle : java/lang/Enum {
@@ -4251,23 +4294,29 @@ public final class dev/app8/engine/core/model/SliderProperties {
 
 public final class dev/app8/engine/core/model/StackViewProperties {
 	public fun <init> ()V
-	public fun <init> (Ljava/lang/String;Ljava/lang/Double;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/Double;)V
-	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/Double;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/Double;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun <init> (Ljava/lang/String;Ljava/lang/Double;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/Double;Ljava/lang/Boolean;Ljava/lang/Double;Ljava/lang/String;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/Double;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/Double;Ljava/lang/Boolean;Ljava/lang/Double;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun component1 ()Ljava/lang/String;
 	public final fun component2 ()Ljava/lang/Double;
 	public final fun component3 ()Ljava/lang/String;
 	public final fun component4 ()Ljava/lang/String;
 	public final fun component5 ()Ljava/lang/String;
 	public final fun component6 ()Ljava/lang/Double;
-	public final fun copy (Ljava/lang/String;Ljava/lang/Double;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/Double;)Ldev/app8/engine/core/model/StackViewProperties;
-	public static synthetic fun copy$default (Ldev/app8/engine/core/model/StackViewProperties;Ljava/lang/String;Ljava/lang/Double;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/Double;ILjava/lang/Object;)Ldev/app8/engine/core/model/StackViewProperties;
+	public final fun component7 ()Ljava/lang/Boolean;
+	public final fun component8 ()Ljava/lang/Double;
+	public final fun component9 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;Ljava/lang/Double;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/Double;Ljava/lang/Boolean;Ljava/lang/Double;Ljava/lang/String;)Ldev/app8/engine/core/model/StackViewProperties;
+	public static synthetic fun copy$default (Ldev/app8/engine/core/model/StackViewProperties;Ljava/lang/String;Ljava/lang/Double;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/Double;Ljava/lang/Boolean;Ljava/lang/Double;Ljava/lang/String;ILjava/lang/Object;)Ldev/app8/engine/core/model/StackViewProperties;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getAlignment ()Ljava/lang/String;
 	public final fun getAxis ()Ljava/lang/String;
 	public final fun getBackgroundColor ()Ljava/lang/String;
 	public final fun getCornerRadius ()Ljava/lang/Double;
 	public final fun getDistribution ()Ljava/lang/String;
+	public final fun getLineAlignment ()Ljava/lang/String;
+	public final fun getLineSpacing ()Ljava/lang/Double;
 	public final fun getSpacing ()Ljava/lang/Double;
+	public final fun getWrap ()Ljava/lang/Boolean;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }

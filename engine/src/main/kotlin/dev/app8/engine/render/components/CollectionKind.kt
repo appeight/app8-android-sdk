@@ -105,13 +105,14 @@ internal object CollectionKind : ComponentKind {
     private fun content(node: RenderNode) = node.content as CollectionContent
 
     /**
-     * A vertical or grid collection that does not scroll itself is as tall as its content (iOS
+     * A vertical, grid or flow collection that does not scroll itself is as tall as its content (iOS
      * self-sizing height constraint): `scrollEnabled: false`, or inside a vertical scroll view
      * with no height of its own (the outer scroll view scrolls instead).
      */
     internal fun sizesToContent(node: RenderNode): Boolean {
         val config = content(node).properties.layout
-        val vertical = config?.type == null || config.type == CollectionLayout.LayoutType.vertical || config.type == CollectionLayout.LayoutType.grid
+        val vertical = config?.type == null || config.type == CollectionLayout.LayoutType.vertical ||
+            config.type == CollectionLayout.LayoutType.grid || config.type == CollectionLayout.LayoutType.flow
         if (!vertical) return false
         if (config?.scrollEnabled == false) return true
         return node.inVerticalScroll && !hasOwnHeight(node.content.layout)
@@ -177,8 +178,34 @@ internal object CollectionKind : ComponentKind {
             intrinsic = IntrinsicMeasure { maxWidth ->
                 Size(Size.NO_INTRINSIC_METRIC, contentHeight(model, env, maxWidth, p))
             },
-            signature = "collection-self-sizing@${model.sections.value.hashCode()}",
+            signature = "collection-self-sizing@${model.sections.value.hashCode()}" + flowSignature(model, env, p),
         )
+    }
+
+    /**
+     * A self-sizing flow collection's height depends on its items' sizes: their natural sizes
+     * and visibility join the signature, so a chip whose text or `isHidden` changes re-solves
+     * the screen (a cached solve would keep the old height).
+     */
+    private fun flowSignature(model: CollectionModel, env: RenderEnv, p: CollectionProperties): String {
+        val layout = p.layout?.takeIf { it.type == CollectionLayout.LayoutType.flow } ?: return ""
+        val out = StringBuilder("|flow")
+        for (s in model.sections.value) {
+            out.append('[')
+            for (i in s.items.indices) {
+                val item = s.items[i]
+                val cell = model.template(item)?.let { model.cell(s.keys[i], item, it) }
+                when {
+                    cell == null -> out.append("-,")
+                    ComponentRegistry.kind(cell.root).isHidden(cell.root) -> out.append("h,")
+                    else -> naturalLayout(cell, env, layout.itemHeight).value.let { r ->
+                        out.append(r.absolute[Cell.ROOT]?.width).append('x').append(r.cellHeight(layout.itemHeight)).append(',')
+                    }
+                }
+            }
+            out.append(']')
+        }
+        return out.toString()
     }
 
     /** The self-sizing collection's content height at [width] (estimated before the width is known). */
@@ -192,7 +219,7 @@ internal object CollectionKind : ComponentKind {
             return n * (config?.estimatedItemHeight ?: 44.0) + (n - 1).coerceAtLeast(0) * (config?.itemSpacing ?: 0.0) + pad
         }
         val styles = styles(model, sections, p)
-        val rows = rows(model, sections, styles)
+        val rows = rows(model, env, sections, styles, width)
         var total = pad
         for (row in rows) {
             total += row.padTop + row.padBottom
@@ -207,7 +234,13 @@ internal object CollectionKind : ComponentKind {
         return when (row) {
             is RowSpec.Header -> model.headerTemplate(s.key)?.let { t -> model.header(row.section, s.key, t, s.items.map { it.value })?.layout(env, width - st.insets.left - st.insets.right, null)?.value?.contentHeight } ?: 0.0
             is RowSpec.Strip -> st.rows * (st.itemHeight ?: 0.0) + (st.rows - 1) * st.lineSpacing
-            is RowSpec.Items -> {
+            is RowSpec.Items -> if (st.kind == SectionKind.FLOW) {
+                // Items sit at the top of their line: the line is as tall as its tallest item.
+                row.items.maxOfOrNull { i ->
+                    val f = flowItem(model, env, s, i, st, width) ?: return@maxOfOrNull 0.0
+                    f.cell?.let { f.layout(env, st.itemHeight)?.value?.cellHeight(st.itemHeight) } ?: (st.itemHeight ?: 0.0)
+                } ?: 0.0
+            } else {
                 val (w, fixed) = itemSize(st, width)
                 val minRow = if (st.kind == SectionKind.GRID) CollectionPlan.grid(width, st).rowHeight else 0.0
                 row.items.maxOfOrNull { i ->
@@ -240,14 +273,56 @@ internal object CollectionKind : ComponentKind {
         return sections.map { s -> CollectionPlan.topLevelStyle(p.layout, c.defaultSectionHeader != null || c.sectionHeaders?.get(s.key) != null) }
     }
 
-    private fun rows(model: CollectionModel, sections: List<CollectionSection>, styles: List<SectionStyle>): List<RowSpec> =
+    /**
+     * The outer list's rows at [width]. Flow sections break into lines by their items' measured
+     * widths: read here, so a caller in composition (or a derived state) follows a cell whose
+     * width changes.
+     */
+    private fun rows(model: CollectionModel, env: RenderEnv, sections: List<CollectionSection>, styles: List<SectionStyle>, width: Double): List<RowSpec> =
         CollectionPlan.rows(
             counts = sections.map { it.items.size },
             styles = styles,
             sectionKey = { sections[it].key },
             itemKey = { s, i -> sections[s].keys[i] },
             contentType = { s, i -> model.template(sections[s].items[i])?.id ?: "none" },
+            flowLines = { s -> flowLines(model, env, sections[s], styles[s], width) },
         )
+
+    private fun flowLines(model: CollectionModel, env: RenderEnv, s: CollectionSection, st: SectionStyle, width: Double): List<IntRange> =
+        CollectionPlan.flowLines(s.items.indices.map { flowItem(model, env, s, it, st, width)?.width }, CollectionPlan.flowLineWidth(width, st), st.itemSpacing)
+
+    /**
+     * A flow item's cell and [width] on its line: as wide as its content ([selfSizing], laid out
+     * by [naturalLayout]) or capped at the line's width ([layoutWidth]), its label wrapping there.
+     */
+    private class FlowItem(val cell: Cell?, val width: Double, val selfSizing: Boolean, val layoutWidth: Double) {
+        fun layout(env: RenderEnv, height: Double?): androidx.compose.runtime.State<dev.app8.engine.render.Solved>? =
+            cell?.layout(env, layoutWidth, height, selfSizing)
+    }
+
+    /**
+     * A flow item at its natural size (a fitting-size trailing edge, as a self-sizing horizontal
+     * item). The width argument only keys the cached layout: a self-sizing cell measures its own,
+     * so the natural size does not depend on the collection's width.
+     */
+    private fun naturalLayout(cell: Cell, env: RenderEnv, height: Double?) =
+        cell.layout(env, NATURAL_KEY_WIDTH, height, selfSizingWidth = true)
+
+    private const val NATURAL_KEY_WIDTH = 0.0
+
+    /**
+     * Item [i] of a flow section at collection [width]; null when its template root is hidden
+     * (it takes no room on the line, like a hidden child of a wrapping stack).
+     */
+    private fun flowItem(model: CollectionModel, env: RenderEnv, s: CollectionSection, i: Int, st: SectionStyle, width: Double): FlowItem? {
+        val lineWidth = CollectionPlan.flowLineWidth(width, st)
+        val item = s.items[i]
+        val template = model.template(item) ?: return FlowItem(null, 0.0, false, 0.0)
+        val cell = model.cell(s.keys[i], item, template) ?: return FlowItem(null, 0.0, false, 0.0)
+        if (ComponentRegistry.kind(cell.root).isHidden(cell.root)) return null
+        val natural = naturalLayout(cell, env, st.itemHeight).value.absolute[Cell.ROOT]?.width ?: 0.0
+        return if (natural <= lineWidth) FlowItem(cell, natural, true, NATURAL_KEY_WIDTH) else FlowItem(cell, lineWidth, false, lineWidth)
+    }
 
     @Composable
     override fun Render(node: RenderNode, modifier: Modifier) {
@@ -317,7 +392,12 @@ internal object CollectionKind : ComponentKind {
         val styles = remember(sections, p, fillHeight) {
             styles(model, sections, p).let { all -> if (fillHeight == null) all else all.map { it.copy(itemHeight = fillHeight) } }
         }
-        val rows = remember(sections, styles) { rows(model, sections, styles) }
+        // Flow lines depend on the measured item widths: computed in composition, so a cell that
+        // changes width re-breaks the lines (other layouts only depend on the sections).
+        val flowKey = if (styles.any { it.kind == SectionKind.FLOW }) {
+            sections.indices.map { flowLines(model, env, sections[it], styles[it], width) }
+        } else null
+        val rows = remember(sections, styles, width, flowKey) { rows(model, env, sections, styles, width) }
         val insets = config?.contentInsets
         // adjustedContentInset: contentInset + the part of the safe area the collection covers.
         val solved = LocalSolved.current
@@ -340,7 +420,7 @@ internal object CollectionKind : ComponentKind {
         val state = rememberLazyListState()
         val sticky = p.stickyHeaders == true
         val dispatcher = LocalDispatcher.current
-        val swipe = p.swipeActions?.takeIf { !isMixed(c) && config?.type != CollectionLayout.LayoutType.grid }
+        val swipe = p.swipeActions?.takeIf { !isMixed(c) && config?.type != CollectionLayout.LayoutType.grid && config?.type != CollectionLayout.LayoutType.flow }
 
         ScrollEffects(model, p, state, rows, if (inverted) autoBottom else autoTop)
         if (config?.scrollEnabled != false) {
@@ -409,7 +489,9 @@ internal object CollectionKind : ComponentKind {
             is RowSpec.Strip -> Box(pad) {
                 HorizontalStrip(model, s.items, s.keys, st, width, pageVariable = null)
             }
-            is RowSpec.Items -> if (st.kind == SectionKind.GRID) {
+            is RowSpec.Items -> if (st.kind == SectionKind.FLOW) {
+                FlowLine(model, env, s, st, row, width, pad)
+            } else if (st.kind == SectionKind.GRID) {
                 val g = CollectionPlan.grid(width, st)
                 // Self-sizing grid: the row is as tall as its tallest item and
                 // every item is laid out at that height (UIKit's estimated
@@ -450,6 +532,33 @@ internal object CollectionKind : ComponentKind {
                 } else {
                     Box(pad) { ItemCell(model, env, s.items[i], s.keys[i], w, fixed, cellModifier) }
                 }
+            }
+        }
+    }
+
+    /**
+     * One line of a flow section: its items at their measured widths, placed from the leading
+     * edge by `lineAlignment` (right to left in an RTL layout), at the top of the line, which
+     * is as tall as its tallest item.
+     */
+    @Composable
+    private fun FlowLine(model: CollectionModel, env: RenderEnv, s: CollectionSection, st: SectionStyle, row: RowSpec.Items, width: Double, pad: Modifier) {
+        val flow = row.items.map { flowItem(model, env, s, it, st, width) }
+        val xs = CollectionPlan.flowLineXs(flow.map { it?.width }, width, st, env.isRtl)
+        val shown = row.items.withIndex().filter { flow[it.index] != null }
+        Layout(
+            content = {
+                for ((j, i) in shown) {
+                    val f = flow[j]!!
+                    ItemCell(model, env, s.items[i], s.keys[i], f.layoutWidth, st.itemHeight, Modifier, selfSizingWidth = f.selfSizing)
+                }
+            },
+            modifier = pad.fillMaxWidth(),
+        ) { measurables, constraints ->
+            val placeables = measurables.map { it.measure(Constraints()) }
+            val h = placeables.maxOfOrNull { it.height } ?: 0
+            layout(constraints.maxWidth, h) {
+                placeables.forEachIndexed { k, pl -> pl.place((xs[shown[k].index] * density).roundToInt(), 0) }
             }
         }
     }
