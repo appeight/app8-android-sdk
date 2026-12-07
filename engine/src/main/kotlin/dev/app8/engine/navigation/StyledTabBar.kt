@@ -46,6 +46,9 @@ import dev.app8.engine.core.model.Component
 import dev.app8.engine.core.model.Tab
 import dev.app8.engine.core.model.TabBarStyle
 import dev.app8.engine.core.model.style.Fill
+import dev.app8.engine.core.model.style.GlassAppearance
+import dev.app8.engine.style.App8Appearance
+import androidx.compose.runtime.getValue
 import dev.app8.engine.core.model.style.Material
 import dev.app8.engine.core.vars.ScopedVariableStore
 import dev.app8.engine.core.vars.VariableDefinition
@@ -331,12 +334,24 @@ internal fun indicatorColorFor(style: TabBarStyle, authored: Color?, tint: Color
 
 /**
  * `barStyle.background` behind the bar and the bottom safe area: `glass` (default) is the
- * Material 3 surface container, `solid` the screen background, a hex colour (`#000000`, the
- * edge stripe's usual background, 0.7.11), else a fill / material style.
+ * Material 3 surface container, `solid` the screen background, `edgeEffect` the bottom
+ * scroll-edge treatment ([edgeEffectSurface]: transparent at rest, the surface container while
+ * [contentUnder], animated), a hex colour (`#000000`, the edge stripe's usual background,
+ * 0.7.11), else a fill / material style.
  */
 @Composable
-internal fun Modifier.tabBarBackground(background: String?, env: RenderEnv): Modifier = when {
+internal fun Modifier.tabBarBackground(background: String?, env: RenderEnv, contentUnder: Boolean = false): Modifier = when {
     background == null || background == "glass" -> background(MaterialTheme.colorScheme.surfaceContainer)
+    background == TabBarStyle.EDGE_EFFECT -> {
+        // As a screen's `bottomBar` with the `system` background: no shadow, the color animated
+        // like the top app bar's.
+        val surface by androidx.compose.animation.animateColorAsState(
+            edgeEffectSurface(contentUnder, MaterialTheme.colorScheme),
+            tween(dev.app8.engine.navigation.transitions.MaterialTransitions.COLOR_MS),
+            label = "tabBarEdgeEffect",
+        )
+        background(surface)
+    }
     background == "solid" -> background(MaterialTheme.colorScheme.surface)
     background.startsWith("#") && tabBarHexColor(background) != null -> background(tabBarHexColor(background)!!)
     else -> {
@@ -349,7 +364,7 @@ internal fun Modifier.tabBarBackground(background: String?, env: RenderEnv): Mod
         if (material == null) {
             SideEffect {
                 if (env.runtime.warnedNames.add("tabBar.background:$background")) {
-                    env.runtime.diagnostics.warn("tabBar.background", "barStyle.background '$background' is not glass, solid or a fill / material style; using glass")
+                    env.runtime.diagnostics.warn("tabBar.background", "barStyle.background '$background' is not glass, solid, edgeEffect or a fill / material style; using glass")
                 }
             }
             background(MaterialTheme.colorScheme.surfaceContainer)
@@ -385,10 +400,38 @@ internal fun splitFillsAfterEffects(material: Material): Pair<Material, Material
 
 /**
  * Whether a bar background may need the tab content as a backdrop: a style entity id (a
- * material can carry a `visualEffect` blur). `glass`, `solid` and hex colours draw without one.
+ * material can carry a `visualEffect` blur). `glass`, `solid`, `edgeEffect` and hex colours
+ * draw without one.
  */
 internal fun tabBarSamplesBackdrop(background: String?): Boolean =
-    background != null && background != "glass" && background != "solid" && !background.trim().startsWith("#")
+    background != null && background != "glass" && background != "solid" && background != TabBarStyle.EDGE_EFFECT &&
+        !background.trim().startsWith("#")
+
+/** `background: "edgeEffect"`: transparent at rest, [ColorScheme.surfaceContainer] while scroll content rests under the bar. */
+internal fun edgeEffectSurface(contentUnder: Boolean, scheme: androidx.compose.material3.ColorScheme): Color =
+    if (contentUnder) scheme.surfaceContainer else Color.Transparent
+
+/**
+ * The appearance a tab bar screen's `content.style.glassAppearance` pins its bar to: light or
+ * dark for a glass bar (the default background, `glass`) or an `edgeEffect` one; null (the
+ * app's appearance) for `auto`, unset, or any other background (`solid`, a colour, a style).
+ */
+internal fun tabBarPinnedAppearance(pin: GlassAppearance?, background: String?): App8Appearance? {
+    val glassy = background == null || background == "glass" || background == TabBarStyle.EDGE_EFFECT
+    if (!glassy) return null
+    return when (pin) {
+        GlassAppearance.light -> App8Appearance.Light
+        GlassAppearance.dark -> App8Appearance.Dark
+        GlassAppearance.auto, null -> null
+    }
+}
+
+/**
+ * A styled bar's default label colours in [scheme] (the bar's, pinned or not): selected
+ * `tintColor`, else `primary`; unselected `unselectedColor`, else `onSurfaceVariant`.
+ */
+internal fun styledTabBarLabelColors(accent: Color?, authoredUnselected: Color?, scheme: androidx.compose.material3.ColorScheme): Pair<Color, Color> =
+    (accent ?: scheme.primary) to (authoredUnselected ?: scheme.onSurfaceVariant)
 
 /** A `#RGB` / `#RRGGBB` / `#RRGGBBAA` bar background; null when it does not parse. */
 internal fun tabBarHexColor(raw: String): Color? =

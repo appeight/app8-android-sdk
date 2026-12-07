@@ -105,9 +105,6 @@ internal fun TabBarHost(session: ScreenSession, flow: FlowController, layer: Lay
     // `primary`; unselected items are `unselectedColor` while it reaches 4.5:1 on the bar,
     // else `onSurfaceVariant` (the iOS gray defaults read at 2.3–3:1 on `surfaceContainer`).
     val scheme = MaterialTheme.colorScheme
-    val tint = accent ?: scheme.primary
-    val unselected = dev.app8.engine.style.readableOn(authoredUnselected, scheme.surfaceContainer, scheme.onSurfaceVariant)
-    val selectionIndicator = selectionIndicatorColorFor(hex(content.selectionIndicatorColor), scheme.surfaceContainer)
     // The fade through passes through the surface color, never the black window behind.
     Box(Modifier.fillMaxSize().background(scheme.surface)) {
         val i = state.selected
@@ -116,6 +113,10 @@ internal fun TabBarHost(session: ScreenSession, flow: FlowController, layer: Lay
         // inside them). Without it the blur could only draw its opaque fallback.
         val barBackdrop = remember(session) { dev.app8.engine.style.App8Backdrop() }
         val samplesBackdrop = styled != null && tabBarSamplesBackdrop(styled.background)
+        // `background: "edgeEffect"`: each tab's scroll content reports whether it rests under
+        // the bar (as under a screen's `bottomBar`); the bar shows the edge surface while the
+        // selected tab's does.
+        val tabEdges = if (styled?.isEdgeEffect == true) remember(session) { tabs.map { dev.app8.engine.render.BottomEdge() } } else null
         // M3 fade through between tabs. Each tab's saved state (scroll, fields) lives in the
         // holder and its screens in the session cache, so a revisit draws at once, unchanged.
         val tabContent: @Composable (Modifier) -> Unit = { contentModifier ->
@@ -131,6 +132,7 @@ internal fun TabBarHost(session: ScreenSession, flow: FlowController, layer: Lay
             val backOwner = androidx.navigationevent.compose.rememberNavigationEventDispatcherOwner(enabled = current)
             androidx.compose.runtime.CompositionLocalProvider(
                 LocalScreenVisible provides (LocalScreenVisible.current && current),
+                dev.app8.engine.render.LocalTabBarEdge provides tabEdges?.getOrNull(tab),
                 androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner provides backOwner,
             ) {
                 holder.SaveableStateProvider(tab) {
@@ -162,6 +164,18 @@ internal fun TabBarHost(session: ScreenSession, flow: FlowController, layer: Lay
                 translationY = size.height * (if (p != null) 1f - p else offset.value)
             },
         ) {
+        // `content.style.glassAppearance` pins a glass (or edgeEffect) bar to the light or dark
+        // scheme: its surface, default label colours and badges; DSL colours resolve for it too.
+        val pinned = tabBarPinnedAppearance(content.glassAppearance, content.barStyle?.background)
+        dev.app8.engine.style.ProvideAppearance(pinned) {
+        App8ChromeTheme(accent, (pinned ?: env.appearance).isDark) {
+        // Chrome colors from the app's Material roles: the selected tint is `tintColor`, else
+        // `primary`; unselected items are `unselectedColor` while it reaches 4.5:1 on the bar,
+        // else `onSurfaceVariant` (the iOS gray defaults read at 2.3–3:1 on `surfaceContainer`).
+        val barScheme = MaterialTheme.colorScheme
+        val tint = accent ?: barScheme.primary
+        val unselected = dev.app8.engine.style.readableOn(authoredUnselected, barScheme.surfaceContainer, barScheme.onSurfaceVariant)
+        val selectionIndicator = selectionIndicatorColorFor(hex(content.selectionIndicatorColor), barScheme.surfaceContainer)
         if (styled != null) {
             // The bar is composed outside any screen: its template's actions
             // (selectTab) need a dispatcher of their own, on this flow layer.
@@ -171,10 +185,11 @@ internal fun TabBarHost(session: ScreenSession, flow: FlowController, layer: Lay
                 dev.app8.engine.render.LocalDispatcher provides barDispatcher,
                 dev.app8.engine.style.LocalApp8Backdrop provides (if (samplesBackdrop) barBackdrop else null),
             ) {
-                StyledBar(session, styled, barTemplate, tabs, state, stacks, barHeight, navInset, tint, authoredUnselected ?: unselected, reselectScope)
+                val (styledTint, styledUnselected) = styledTabBarLabelColors(accent, authoredUnselected, barScheme)
+                val contentUnder = tabEdges?.getOrNull(i)?.contentUnder == true
+                StyledBar(session, styled, barTemplate, tabs, state, stacks, barHeight, navInset, styledTint, styledUnselected, contentUnder, reselectScope)
             }
-            return@Box
-        }
+        } else {
         // Medium and wider windows: centered items with the icon beside the label.
         val windowWidth = androidx.compose.ui.platform.LocalWindowInfo.current.containerSize.width
         val wide = with(androidx.compose.ui.platform.LocalDensity.current) { windowWidth.toDp().value } >= TAB_BAR_HORIZONTAL_ITEMS_WIDTH
@@ -225,6 +240,9 @@ internal fun TabBarHost(session: ScreenSession, flow: FlowController, layer: Lay
             }
         }
         }
+        }
+        }
+        }
     }
     }
 }
@@ -264,6 +282,8 @@ private fun StyledBar(
     navInset: Double,
     tint: Color,
     unselected: Color,
+    /** `background: "edgeEffect"`: the selected tab's scroll content rests under the bar. */
+    contentUnder: Boolean,
     reselectScope: kotlinx.coroutines.CoroutineScope,
 ) {
     val env = LocalRenderEnv.current
@@ -273,13 +293,13 @@ private fun StyledBar(
     val badges = tabs.map { tab -> tab.badge?.let { session.root.string(it) }?.takeIf { it.isNotEmpty() && it != "0" } }
     val floating = style.isInsetFloating
     val barShape = tabBarShape(style, height)
-    androidx.compose.foundation.layout.Column(Modifier.fillMaxWidth().then(if (floating) Modifier else Modifier.tabBarBackground(style.background, env))) {
+    androidx.compose.foundation.layout.Column(Modifier.fillMaxWidth().then(if (floating) Modifier else Modifier.tabBarBackground(style.background, env, contentUnder))) {
       Box(
           if (floating) Modifier.fillMaxWidth().padding(horizontal = style.effectiveSideInset.dp) else Modifier.fillMaxWidth(),
       ) {
         if (floating) {
             // Only the background is clipped to the corners: badges may overflow the bar.
-            Box(Modifier.matchParentSize().clip(barShape).tabBarBackground(style.background, env))
+            Box(Modifier.matchParentSize().clip(barShape).tabBarBackground(style.background, env, contentUnder))
         }
         if (template != null) {
             // A host indicator only for an explicit capsule / underline / box (opacity is the template's job).

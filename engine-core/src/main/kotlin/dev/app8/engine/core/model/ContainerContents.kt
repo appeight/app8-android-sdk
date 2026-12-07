@@ -1,6 +1,7 @@
 package dev.app8.engine.core.model
 
 import dev.app8.engine.core.model.style.CollectionStyle
+import dev.app8.engine.core.model.style.GlassAppearance
 import dev.app8.engine.core.model.style.MapStyle
 import dev.app8.engine.core.model.style.TextModel
 import dev.app8.engine.core.model.style.Wrapped
@@ -30,6 +31,11 @@ public data class TabBarScreenContent(
     val barStyle: TabBarStyle? = null,
     /** Platform bar: the selected item's highlight (M3 indicator pill). Null: black 10% on a light bar, white 10% on a dark one. Since 0.7.9. */
     val selectionIndicatorColor: String? = null,
+    /**
+     * `content.style.glassAppearance`: pins the bar's glass (a `glass` or `edgeEffect` bar
+     * background) to light or dark; null (unset) and [GlassAppearance.auto] follow the app.
+     */
+    val glassAppearance: GlassAppearance? = null,
 ) : EntityContent {
     override val properties: Any? get() = null
     override val style: Any? get() = null
@@ -51,6 +57,8 @@ internal fun decodeTabBarScreenContent(c: Cursor): TabBarScreenContent {
         // Lenient: a bad barStyle falls back to the platform bar instead of failing the screen.
         barStyle = c.attempt { it.opt("barStyle", ::decodeTabBarStyle) },
         selectionIndicatorColor = c.optString("selectionIndicatorColor"),
+        // Lenient: an unknown value is `auto`, a bad `style` is ignored.
+        glassAppearance = c.attempt { it.opt("style") { s -> s.obj(); s.optSafeEnum("glassAppearance", GlassAppearance.auto) } },
     )
 }
 
@@ -61,7 +69,7 @@ internal fun decodeTabBarScreenContent(c: Cursor): TabBarScreenContent {
  */
 public data class TabBarStyle(
     val variant: Variant = Variant.system,
-    /** `glass` (default), `solid`, or the id of a fill / material style. */
+    /** `glass` (default), `solid`, `edgeEffect` ([EDGE_EFFECT]), a hex colour, or the id of a fill / material style. */
     val background: String? = null,
     /**
      * As authored; null when unset (or unknown). A text bar then uses [Selection.capsule]
@@ -119,7 +127,14 @@ public data class TabBarStyle(
     /** True for `shape: edge`. */
     val isEdge: Boolean get() = shape == Shape.edge
 
-    /** True when [background] is something other than the platform glass (`solid`, a hex colour, a style). */
+    /**
+     * True for `background: "edgeEffect"`: no fill, the items over the platform's bottom
+     * scroll-edge treatment (transparent at rest, the surface container while content scrolls
+     * under the bar). An engine-drawn background like `solid`.
+     */
+    val isEdgeEffect: Boolean get() = background == EDGE_EFFECT
+
+    /** True when [background] is something other than the platform glass (`solid`, `edgeEffect`, a hex colour, a style). */
     val hasFlatBackground: Boolean get() = isFlatBackground(background)
 
     /**
@@ -136,6 +151,8 @@ public data class TabBarStyle(
 
     public companion object {
         public const val DEFAULT_UNSELECTED_OPACITY: Double = 0.5
+        /** `background` value for the platform's bottom scroll-edge treatment instead of a fill. */
+        public const val EDGE_EFFECT: String = "edgeEffect"
         public const val MIN_HEIGHT: Double = 44.0
         /** The least `height` of an engine-drawn bar (`edge`, or a non-glass background). */
         public const val MIN_EDGE_HEIGHT: Double = 28.0

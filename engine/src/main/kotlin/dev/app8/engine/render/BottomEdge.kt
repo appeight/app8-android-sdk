@@ -6,6 +6,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.staticCompositionLocalOf
 
@@ -28,12 +29,36 @@ internal class BottomEdge {
 /** The enclosing screen's [BottomEdge]; null when the screen has no bottom bar. */
 internal val LocalBottomEdge = staticCompositionLocalOf<BottomEdge?> { null }
 
-/** Reports [under] (read in a snapshot: scroll and layout state) for [key] while composed. */
+/**
+ * The selected tab's [BottomEdge] under a tab bar with `barStyle.background: "edgeEffect"`
+ * (one per tab); null otherwise, and inside a screen with its own `bottomBar` (that bar
+ * covers the content, not the tab bar).
+ */
+internal val LocalTabBarEdge = staticCompositionLocalOf<BottomEdge?> { null }
+
+/**
+ * Reports [under] (read in a snapshot: scroll and layout state) for [key] while composed, to
+ * the screen's `bottomBar` and to an `edgeEffect` tab bar.
+ */
 @Composable
 internal fun ReportContentUnderBottomBar(key: String, under: () -> Boolean) {
-    val edge = LocalBottomEdge.current ?: return
-    LaunchedEffect(edge, key) { snapshotFlow(under).collect { edge.report(key, it) } }
-    DisposableEffect(edge, key) { onDispose { edge.report(key, false) } }
+    val bar = LocalBottomEdge.current
+    val tabBar = LocalTabBarEdge.current
+    if (bar == null && tabBar == null) return
+    // A tab's edge gathers every screen of its stack: the key also names this reporter.
+    val tabKey = if (tabBar != null) remember(key) { "$key@${System.identityHashCode(Any())}" } else key
+    LaunchedEffect(bar, tabBar, key) {
+        snapshotFlow(under).collect {
+            bar?.report(key, it)
+            tabBar?.report(tabKey, it)
+        }
+    }
+    DisposableEffect(bar, tabBar, key) {
+        onDispose {
+            bar?.report(key, false)
+            tabBar?.report(tabKey, false)
+        }
+    }
 }
 
 /** Points of [nodeKey]'s frame that reach into the screen's bottom safe area (where the bar is). */
