@@ -1,0 +1,27 @@
+{
+ "type": "screen",
+ "id": "home",
+ "flowId": "main",
+ "content": {
+  "navigationBar": {
+   "title": "Home"
+  },
+  "children": [
+   {
+    "id": "homeList",
+    "type": "collection",
+    "content": {
+     "properties": {
+      "data": "{{items}}",
+      "templateName": "Row",
+      "layout": {
+       "type": "vertical",
+       "itemSpacing": 0,
+       "estimatedItemHeight": 64
+      }
+     }
+    }
+   }
+  ]
+ }
+}

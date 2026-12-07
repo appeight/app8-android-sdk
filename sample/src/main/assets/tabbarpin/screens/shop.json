@@ -1,0 +1,27 @@
+{
+ "type": "screen",
+ "id": "shop",
+ "flowId": "main",
+ "content": {
+  "navigationBar": {
+   "title": "Shop"
+  },
+  "children": [
+   {
+    "id": "shopList",
+    "type": "collection",
+    "content": {
+     "properties": {
+      "data": "{{few}}",
+      "templateName": "Row",
+      "layout": {
+       "type": "vertical",
+       "itemSpacing": 0,
+       "estimatedItemHeight": 64
+      }
+     }
+    }
+   }
+  ]
+ }
+}
