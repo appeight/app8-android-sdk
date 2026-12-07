@@ -245,6 +245,12 @@ public data class StackViewProperties(
     val distribution: String? = null,
     val backgroundColor: String? = null,
     val cornerRadius: Double? = null,
+    /** `wrap` (0.7.25): a horizontal stack flows its children onto new lines (stack-view.md, "Wrapping"). */
+    val wrap: Boolean? = null,
+    /** `lineSpacing` (0.7.25): points between the lines of a wrapping stack; defaults to [spacing]. */
+    val lineSpacing: Double? = null,
+    /** `lineAlignment` (0.7.25): `leading` (default), `center` or `trailing`. */
+    val lineAlignment: String? = null,
 )
 
 internal fun decodeStackViewProperties(c: Cursor): StackViewProperties {
@@ -252,6 +258,7 @@ internal fun decodeStackViewProperties(c: Cursor): StackViewProperties {
     return StackViewProperties(
         c.optString("axis"), c.optDouble("spacing"), c.optString("alignment"),
         c.optString("distribution"), c.optString("backgroundColor"), c.optDouble("cornerRadius"),
+        wrap = c.optBool("wrap"), lineSpacing = c.optDouble("lineSpacing"), lineAlignment = c.optString("lineAlignment"),
     )
 }
 

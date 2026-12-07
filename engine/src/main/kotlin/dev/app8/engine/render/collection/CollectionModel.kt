@@ -228,8 +228,14 @@ internal class Cell private constructor(
     private var value: Any?,
     private val ownsScope: Boolean = true,
 ) {
-    private var layoutKey: Any? = null
-    private var layoutState: State<Solved>? = null
+    /**
+     * Solved layouts by their inputs, most recent last. A few are kept: a `flow` item is
+     * measured at its natural width and drawn at it (or capped at the line), so two keys
+     * alternate without rebuilding their derived states.
+     */
+    private val layoutStates = object : LinkedHashMap<List<Any?>, State<Solved>>(4, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<List<Any?>, State<Solved>>?) = size > MAX_LAYOUTS
+    }
 
     fun update(newValue: Any?) {
         val variable = variable ?: return
@@ -246,12 +252,11 @@ internal class Cell private constructor(
      */
     fun layout(env: RenderEnv, width: Double, height: Double?, selfSizingWidth: Boolean = false, edges: Boolean = true, stretch: Boolean = false): State<Solved> {
         val key = listOf(env, width, height, selfSizingWidth, edges, stretch)
-        layoutState?.let { if (key == layoutKey) return it }
+        layoutStates[key]?.let { return it }
         val state = derivedStateOf(structuralEqualityPolicy()) {
             solve(env, width, height, selfSizingWidth, edges).let { if (stretch && height != null) it.stretchedRoot(root.key, height) else it }
         }
-        layoutKey = key
-        layoutState = state
+        layoutStates[key] = state
         return state
     }
 
@@ -280,6 +285,7 @@ internal class Cell private constructor(
 
     companion object {
         const val ROOT = "#cell"
+        private const val MAX_LAYOUTS = 3
         private const val PROBE_WIDTH = 10_000.0
 
         fun create(parent: RenderNode, template: Component, store: ScopedVariableStore, variable: String?, value: Any?): Cell? = traced("App8.cell") {
@@ -296,7 +302,7 @@ internal class Cell private constructor(
 
         /**
          * Whether the rows of [parent] (a collection or table) sit in a vertical scroller: the
-         * rows of a vertical or grid collection or of a table do, a horizontal collection's
+         * rows of a vertical, grid or flow collection or of a table do, a horizontal collection's
          * only when the collection itself does. A collection nested in such a row without a
          * height of its own then sizes to its content and the row grows with it.
          */
@@ -305,7 +311,8 @@ internal class Cell private constructor(
             if (parent.typeKey == dev.app8.engine.core.model.ComponentType.Key.tableView) return true
             val content = parent.content as? CollectionContent ?: return false
             val type = content.properties.layout?.type
-            return type == null || type == dev.app8.engine.core.model.CollectionLayout.LayoutType.vertical || type == dev.app8.engine.core.model.CollectionLayout.LayoutType.grid
+            return type == null || type == dev.app8.engine.core.model.CollectionLayout.LayoutType.vertical ||
+                type == dev.app8.engine.core.model.CollectionLayout.LayoutType.grid || type == dev.app8.engine.core.model.CollectionLayout.LayoutType.flow
         }
 
         /** A cell rendered in [parent]'s own scope (table rows): the scope is not the cell's to dispose. */

@@ -10,6 +10,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
+import dev.app8.engine.core.layout.FlowLineAlignment
 import dev.app8.engine.core.layout.StackAlignment
 import dev.app8.engine.core.layout.StackAxis
 import dev.app8.engine.core.layout.StackDistribution
@@ -36,6 +37,10 @@ internal object StackKind : ComponentKind {
                 distribution = StackDistribution.parse(p.distribution),
                 margins = (node.content.style as? ViewStyle)?.layoutMargins
                     ?.let { StackMargins(it.top, it.leading, it.bottom, it.trailing) } ?: StackMargins.ZERO,
+                wrap = p.wrap == true,
+                lineSpacing = p.lineSpacing,
+                lineAlignment = FlowLineAlignment.parse(p.lineAlignment),
+                rtl = p.wrap == true && env.isRtl,
             ),
         )
     }
