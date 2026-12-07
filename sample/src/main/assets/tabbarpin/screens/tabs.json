@@ -1,0 +1,36 @@
+{
+ "type": "tabBarScreen",
+ "id": "tabs",
+ "content": {
+  "tabs": [
+   {
+    "id": "home",
+    "label": "Home",
+    "icon": "house",
+    "screen": "home"
+   },
+   {
+    "id": "shop",
+    "label": "Shop",
+    "icon": "bag",
+    "screen": "shop",
+    "badge": "2"
+   },
+   {
+    "id": "more",
+    "label": "More",
+    "icon": "heart",
+    "screen": "shop"
+   }
+  ],
+  "initialTab": "home",
+  "barStyle": {
+   "variant": "text",
+   "shape": "edge",
+   "background": "glass"
+  },
+  "style": {
+   "glassAppearance": "dark"
+  }
+ }
+}

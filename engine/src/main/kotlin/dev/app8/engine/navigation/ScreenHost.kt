@@ -254,7 +254,11 @@ private fun Screen(session: ScreenSession, chrome: Chrome, canGoBack: Boolean, b
                 null
             }
             val safe = if (bottomBarState == null) baseSafe else baseSafe.copy(bottom = baseSafe.bottom + bottomBarState.safeAreaHeight)
-            CompositionLocalProvider(dev.app8.engine.render.LocalBottomEdge provides bottomBarState?.edge) {
+            CompositionLocalProvider(
+                dev.app8.engine.render.LocalBottomEdge provides bottomBarState?.edge,
+                // A screen's own bottom bar covers its content: an `edgeEffect` tab bar below it stays at rest.
+                dev.app8.engine.render.LocalTabBarEdge provides (if (bottomBar != null) null else dev.app8.engine.render.LocalTabBarEdge.current),
+            ) {
                 App8BackdropSource(backdrop) { mm -> ScreenCanvas(session, safe, mm, onSolved = if (overContent || heroAware) ({ heroScroll = heroScrollDistance(it, safe.top, keysOutsideAdjustingScrolls(session.root), it.absolute[session.screenId]?.width) }) else null) }
             }
             if (bar != null) {

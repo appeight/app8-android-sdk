@@ -1,0 +1,142 @@
+{
+ "id": "tabbar-fixture",
+ "title": "Pinned glass tab bar",
+ "defaultUserInterfaceStyle": "light",
+ "navigation": {
+  "startFlow": "main",
+  "flows": [
+   {
+    "id": "main",
+    "startScreen": "tabs"
+   }
+  ]
+ },
+ "variables": {
+  "items": {
+   "type": "array",
+   "initialValue": [
+    {
+     "title": "Item A",
+     "subtitle": "Row 1"
+    },
+    {
+     "title": "Item B",
+     "subtitle": "Row 2"
+    },
+    {
+     "title": "Item C",
+     "subtitle": "Row 3"
+    },
+    {
+     "title": "Item D",
+     "subtitle": "Row 4"
+    },
+    {
+     "title": "Item E",
+     "subtitle": "Row 5"
+    },
+    {
+     "title": "Item F",
+     "subtitle": "Row 6"
+    },
+    {
+     "title": "Item G",
+     "subtitle": "Row 7"
+    },
+    {
+     "title": "Item H",
+     "subtitle": "Row 8"
+    },
+    {
+     "title": "Item I",
+     "subtitle": "Row 9"
+    },
+    {
+     "title": "Item J",
+     "subtitle": "Row 10"
+    },
+    {
+     "title": "Item K",
+     "subtitle": "Row 11"
+    },
+    {
+     "title": "Item L",
+     "subtitle": "Row 12"
+    },
+    {
+     "title": "Item M",
+     "subtitle": "Row 13"
+    },
+    {
+     "title": "Item N",
+     "subtitle": "Row 14"
+    },
+    {
+     "title": "Item O",
+     "subtitle": "Row 15"
+    },
+    {
+     "title": "Item P",
+     "subtitle": "Row 16"
+    },
+    {
+     "title": "Item Q",
+     "subtitle": "Row 17"
+    },
+    {
+     "title": "Item R",
+     "subtitle": "Row 18"
+    },
+    {
+     "title": "Item S",
+     "subtitle": "Row 19"
+    },
+    {
+     "title": "Item T",
+     "subtitle": "Row 20"
+    },
+    {
+     "title": "Item U",
+     "subtitle": "Row 21"
+    },
+    {
+     "title": "Item V",
+     "subtitle": "Row 22"
+    },
+    {
+     "title": "Item W",
+     "subtitle": "Row 23"
+    },
+    {
+     "title": "Item X",
+     "subtitle": "Row 24"
+    },
+    {
+     "title": "Item Y",
+     "subtitle": "Row 25"
+    },
+    {
+     "title": "Item Z",
+     "subtitle": "Row 26"
+    }
+   ]
+  },
+  "few": {
+   "type": "array",
+   "initialValue": [
+    {
+     "title": "Item A",
+     "subtitle": "Row 1"
+    },
+    {
+     "title": "Item B",
+     "subtitle": "Row 2"
+    },
+    {
+     "title": "Item C",
+     "subtitle": "Row 3"
+    }
+   ]
+  }
+ }
+}

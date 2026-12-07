@@ -166,4 +166,40 @@ class TabBarStyleModelTest {
         assertNull(layout.itemWidth)
         assertFalse(layout.itemWidthFill)
     }
+
+    private fun tabBarWithStyle(style: String): TabBarScreenContent {
+        val json = """
+            { "type": "tabBarScreen", "id": "tabs", "content": {
+                "tabs": [ { "id": "home", "label": "Home", "icon": "house", "screen": "homeScreen" } ],
+                "style": $style } }
+        """
+        val entity = assertIs<ComponentEntity<*>>(DslDecoder().decodeComponent(json))
+        return assertIs<TabBarScreenContent>(entity.content)
+    }
+
+    @Test
+    fun glassAppearanceIsReadFromContentStyle() {
+        assertNull(tabBar(null).glassAppearance)
+        assertEquals(dev.app8.engine.core.model.style.GlassAppearance.dark, tabBarWithStyle("""{ "glassAppearance": "dark" }""").glassAppearance)
+        assertEquals(dev.app8.engine.core.model.style.GlassAppearance.light, tabBarWithStyle("""{ "glassAppearance": "light" }""").glassAppearance)
+        assertEquals(dev.app8.engine.core.model.style.GlassAppearance.auto, tabBarWithStyle("""{ "glassAppearance": "auto" }""").glassAppearance)
+        // Unknown is auto; a bad style is ignored, the screen still decodes.
+        assertEquals(dev.app8.engine.core.model.style.GlassAppearance.auto, tabBarWithStyle("""{ "glassAppearance": "sepia" }""").glassAppearance)
+        assertNull(tabBarWithStyle("\"dark\"").glassAppearance)
+        assertNull(tabBarWithStyle("{}").glassAppearance)
+    }
+
+    @Test
+    fun edgeEffectBackgroundIsEngineDrawn() {
+        val s = assertNotNull(tabBar("""{ "variant": "text", "shape": "edge", "background": "edgeEffect", "height": 30 }""").barStyle)
+        assertEquals(TabBarStyle.EDGE_EFFECT, s.background)
+        assertTrue(s.isEdgeEffect)
+        assertTrue(s.isEngineDrawn)
+        assertFalse(s.isSystem)
+        // Engine-drawn: the lower height floor applies.
+        assertEquals(30.0, s.height)
+        val floating = assertNotNull(tabBar("""{ "variant": "text", "background": " edgeEffect " }""").barStyle)
+        assertTrue(floating.isEdgeEffect)
+        assertTrue(floating.isInsetFloating)
+    }
 }

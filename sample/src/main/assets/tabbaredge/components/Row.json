@@ -1,0 +1,74 @@
+{
+ "id": "Row",
+ "type": "view",
+ "content": {
+  "properties": {
+   "backgroundColor": "#FFFFFF"
+  },
+  "layout": {
+   "height": 64
+  },
+  "children": [
+   {
+    "id": "title",
+    "type": "label",
+    "content": {
+     "properties": {
+      "text": "{{item.title}}"
+     },
+     "style": {
+      "text": {
+       "fontSize": 17,
+       "fontWeight": "semibold",
+       "color": "#111111"
+      }
+     },
+     "layout": {
+      "constraints": [
+       {
+        "type": "top",
+        "target": "superview",
+        "constant": 12
+       },
+       {
+        "type": "leading",
+        "target": "superview",
+        "constant": 16
+       }
+      ]
+     }
+    }
+   },
+   {
+    "id": "subtitle",
+    "type": "label",
+    "content": {
+     "properties": {
+      "text": "{{item.subtitle}}"
+     },
+     "style": {
+      "text": {
+       "fontSize": 14,
+       "color": "#666666"
+      }
+     },
+     "layout": {
+      "constraints": [
+       {
+        "type": "top",
+        "target": "title",
+        "attribute": "bottom",
+        "constant": 4
+       },
+       {
+        "type": "leading",
+        "target": "superview",
+        "constant": 16
+       }
+      ]
+     }
+    }
+   }
+  ]
+ }
+}
