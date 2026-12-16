@@ -81,6 +81,14 @@ class DslDocumentationTest {
         if (failures.isNotEmpty()) fail(report)
     }
 
+    @Test
+    fun plannedActionTypesAreNotKnownYet() {
+        val known = Action.Type.entries.map { it.name }.filter { it in DslExampleValidator.plannedOnAndroidActionTypes }
+        if (known.isNotEmpty()) {
+            fail("Action.Type now has $known: remove them from DslExampleValidator.plannedOnAndroidActionTypes")
+        }
+    }
+
     private fun docsDirOrSkip(): File {
         val dir = resolveDocsDirectory()
         if (dir == null) println("DslDocumentationTest: app8-dsl docs not found (set -Dapp8.dsl.docs=…); skipping")
@@ -184,6 +192,16 @@ internal object DslExampleValidator {
 
     private val actionTypes: Set<String> = Action.Type.entries.map { it.name }.toSet()
 
+    /**
+     * Action types the spec documents that the Android engine does not decode yet (0.7.26: operations and
+     * queries). Their doc examples are skipped with [PLANNED_ON_ANDROID]; every other unknown type still
+     * fails. The port is described in `docs/IOS_PARITY_BACKLOG.md`. Remove a type here in the PR that
+     * adds it to [Action.Type] (`plannedActionTypesAreNotKnownYet` fails until then).
+     */
+    val plannedOnAndroidActionTypes: Set<String> = setOf("runOperation", "reloadQuery", "loadMore", "patchArrayItem")
+
+    const val PLANNED_ON_ANDROID = "action type planned on Android (docs/IOS_PARITY_BACKLOG.md)"
+
     private val validTriggers = setOf("touchDown", "touchUp", "focus", "blur", "hover", "hoverEnd")
 
     private val decoder = DslDecoder()
@@ -234,6 +252,7 @@ internal object DslExampleValidator {
             return when (type) {
                 in actionTypes -> validateAction(json)
                 in componentTypes -> validateComponent(json, location)
+                in plannedOnAndroidActionTypes -> Result.Skipped(PLANNED_ON_ANDROID)
                 else -> Result.Failed("Unknown type: '$type'")
             }
         }
