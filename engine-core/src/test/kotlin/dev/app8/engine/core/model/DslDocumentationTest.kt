@@ -81,6 +81,18 @@ class DslDocumentationTest {
         if (failures.isNotEmpty()) fail(report)
     }
 
+    @Test
+    fun plannedActionTypesAreNotKnownYet() {
+        val known = Action.Type.entries.map { it.name }.filter { it in DslExampleValidator.plannedOnAndroidActionTypes }
+        if (known.isNotEmpty()) {
+            fail("Action.Type now has $known: remove them from DslExampleValidator.plannedOnAndroidActionTypes")
+        }
+        val knownComponents = ComponentType.Key.entries.map { it.name }.filter { it in DslExampleValidator.plannedOnAndroidComponentTypes }
+        if (knownComponents.isNotEmpty()) {
+            fail("ComponentType.Key now has $knownComponents: remove them from DslExampleValidator.plannedOnAndroidComponentTypes")
+        }
+    }
+
     private fun docsDirOrSkip(): File {
         val dir = resolveDocsDirectory()
         if (dir == null) println("DslDocumentationTest: app8-dsl docs not found (set -Dapp8.dsl.docs=…); skipping")
@@ -184,6 +196,28 @@ internal object DslExampleValidator {
 
     private val actionTypes: Set<String> = Action.Type.entries.map { it.name }.toSet()
 
+    /**
+     * Action types the spec documents that the Android engine does not decode yet (0.7.26: operations and
+     * queries; 0.7.27: routes, flows, the camera, clipboard, sharing, permissions and the other new
+     * actions). Their doc examples are skipped with [PLANNED_ON_ANDROID]; every other unknown type still
+     * fails. The 0.7.26 port is described in `docs/IOS_PARITY_BACKLOG.md`. Remove a type here in the PR
+     * that adds it to [Action.Type] (`plannedActionTypesAreNotKnownYet` fails until then).
+     */
+    val plannedOnAndroidActionTypes: Set<String> = setOf(
+        "runOperation", "reloadQuery", "loadMore", "patchArrayItem",
+        "openRoute", "flow", "wait", "share", "copyToClipboard", "readClipboard", "requestReview",
+        "requestPermission", "openSettings", "importImage", "captureVideo", "seekVideo", "cancelRequest",
+        "takePhoto", "startRecording", "stopRecording",
+    )
+
+    /** Component types the spec documents that the Android engine does not decode yet (0.7.27), as above. */
+    val plannedOnAndroidComponentTypes: Set<String> = setOf("camera", "emitter", "webView")
+
+    /** `transition.presentation.height: "content"` (0.7.27): Android decodes only a number or an object yet. */
+    const val PLANNED_PRESENTATION_HEIGHT = "presentation.height \"content\" planned on Android"
+
+    const val PLANNED_ON_ANDROID = "action type planned on Android (docs/IOS_PARITY_BACKLOG.md)"
+
     private val validTriggers = setOf("touchDown", "touchUp", "focus", "blur", "hover", "hoverEnd")
 
     private val decoder = DslDecoder()
@@ -234,6 +268,7 @@ internal object DslExampleValidator {
             return when (type) {
                 in actionTypes -> validateAction(json)
                 in componentTypes -> validateComponent(json, location)
+                in plannedOnAndroidActionTypes, in plannedOnAndroidComponentTypes -> Result.Skipped(PLANNED_ON_ANDROID)
                 else -> Result.Failed("Unknown type: '$type'")
             }
         }
@@ -285,6 +320,7 @@ internal object DslExampleValidator {
     private fun validateComponent(json: JsonObject, location: String = ""): Result {
         val type = (json["type"] as? JsonPrimitive)?.takeIf { it.isString }?.content
             ?: return Result.Failed("Component missing 'type' field")
+        if (type in plannedOnAndroidComponentTypes && type !in componentTypes) return Result.Skipped(PLANNED_ON_ANDROID)
         if (type !in componentTypes) return Result.Failed("Unknown component type: '$type'")
         (json["content"] as? JsonObject)?.let { content ->
             (content["states"] as? JsonObject)?.forEach { (name, value) ->
@@ -321,6 +357,8 @@ internal object DslExampleValidator {
             else -> null
         }
         if (missing != null) return Result.Failed("$type action missing '$missing'")
+        val presentation = (json["transition"] as? JsonObject)?.get("presentation") as? JsonObject
+        if ((presentation?.get("height") as? JsonPrimitive)?.content == "content") return Result.Skipped(PLANNED_PRESENTATION_HEIGHT)
         return attempt("Action ($type)") { decode(json, ::decodeAction) }
     }
 }
