@@ -58,7 +58,8 @@ internal const val TAB_BAR_HORIZONTAL_ITEMS_WIDTH = 600
 internal fun TabBarHost(session: ScreenSession, flow: FlowController, layer: Layer) {
     val env = LocalRenderEnv.current
     val content = session.tabBar ?: return
-    val tabs = content.tabs
+    // Labels are text like any other: a `$i18n` key or an expression, resolved in the active locale.
+    val tabs = content.tabs.map { t -> if (t.label.contains("{{")) t.copy(label = session.root.string(t.label).orEmpty()) else t }
     if (tabs.isEmpty()) return
     val state = remember(session) {
         TabState(tabs.indexOfFirst { it.id == content.initialTab }.coerceAtLeast(0), tabs.size, tabs.map { it.id })
