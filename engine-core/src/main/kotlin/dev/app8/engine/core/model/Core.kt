@@ -68,9 +68,24 @@ public data class Tab(
     val badgeColor: String? = null,
 )
 
+/**
+ * A text field of the app's chrome (tab label, navigation title, back label, bar button
+ * label, search placeholder): plain text, or `{"$i18n": "key"}` as the template
+ * `{{i18n('key')}}`, so it resolves through the field's expression path in the active
+ * locale (iOS `DSLText`).
+ */
+internal fun decodeChromeText(c: Cursor): String = when (val v = decodeLocalizedString(c)) {
+    is LocalizedString.Literal -> v.text
+    is LocalizedString.Key -> chromeKeyTemplate(v.key)
+}
+
+/** `{{i18n('key')}}`; a key with a quote or brace cannot sit in the template and shows as itself. */
+internal fun chromeKeyTemplate(key: String): String =
+    if (key.any { it == '\'' || it == '{' || it == '}' }) key else "{{i18n('$key')}}"
+
 internal fun decodeTab(c: Cursor): Tab {
     c.obj()
-    return Tab(c.reqString("id"), c.reqString("label"), c.reqString("icon"), c.reqString("screen"), c.optString("badge"), c.optString("badgeColor"))
+    return Tab(c.reqString("id"), c.req("label", ::decodeChromeText), c.reqString("icon"), c.reqString("screen"), c.optString("badge"), c.optString("badgeColor"))
 }
 
 /** Navigation bar of a screen. */
@@ -147,10 +162,10 @@ public data class BarAction(
 internal fun decodeNavigationBar(c: Cursor): NavigationBar {
     c.obj()
     return NavigationBar(
-        title = c.optString("title"),
+        title = c.opt("title", ::decodeChromeText),
         titleView = c.optComponent("titleView"),
         titleAlignment = c.optString("titleAlignment"),
-        backLabel = c.optString("backLabel"),
+        backLabel = c.opt("backLabel", ::decodeChromeText),
         leftAction = c.opt("leftAction", ::decodeBarAction),
         rightAction = c.opt("rightAction", ::decodeBarAction),
         rightActions = c.opt("rightActions") { a -> a.list(::decodeBarAction) },
@@ -169,7 +184,7 @@ private fun decodeBarAction(c: Cursor): BarAction {
     // A single action or an array, like every other trigger.
     val actions = c.attempt { it.req("action") { a -> a.list(::decodeAction) } }?.takeIf { it.isNotEmpty() }
         ?: listOf(c.req("action", ::decodeAction))
-    return BarAction(c.optString("label"), c.optString("icon"), actions.first(), c.optString("style"), c.optString("color"), actions)
+    return BarAction(c.opt("label", ::decodeChromeText), c.optString("icon"), actions.first(), c.optString("style"), c.optString("color"), actions)
 }
 
 internal fun decodeSearchBar(c: Cursor): SearchBar {
@@ -178,7 +193,7 @@ internal fun decodeSearchBar(c: Cursor): SearchBar {
     fun actions(key: String) = c.attempt { it.opt(key) { a -> a.list(::decodeAction) } }
         ?: c.attempt { it.opt(key, ::decodeAction) }?.let { listOf(it) }
     return SearchBar(
-        placeholder = c.optString("placeholder"),
+        placeholder = c.opt("placeholder", ::decodeChromeText),
         bindVariable = c.optString("bindVariable"),
         placement = c.optSafeEnum("placement", SearchBar.Placement.automatic),
         hidesWhenScrolling = c.optBool("hidesWhenScrolling"),
