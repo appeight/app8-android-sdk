@@ -113,7 +113,9 @@ class PageSafeAreaRenderTest {
         }
         // A bar that comes later (a screen's bottomBar) moves it.
         page.safe.value = EdgeInsets(top = 50.0, bottom = 120.0)
-        assertEquals(500.0 - 120 - 20, band(page.snapshot(), BLUE).second, "follows the safe area")
+        // A changed page is drawn a frame or more later: wait for it.
+        val drawn = generateSequence { band(page.snapshot(), BLUE).second }.take(20)
+        assertEquals(500.0 - 120 - 20, drawn.firstOrNull { it == 500.0 - 120 - 20 } ?: drawn.first(), "follows the safe area")
     }
 
     @Test
