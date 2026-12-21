@@ -51,6 +51,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import dev.app8.engine.actions.ActionDispatcher
+import dev.app8.engine.core.layout.EdgeInsets
 import dev.app8.engine.core.layout.IntrinsicMeasure
 import dev.app8.engine.core.layout.Size
 import dev.app8.engine.core.model.ActionTrigger
@@ -135,6 +136,21 @@ internal object CollectionKind : ComponentKind {
         val maxY = self.maxY + shift
         return (root.y + s.safeArea.top - y).coerceIn(0.0, self.height) to
             (maxY - (root.maxY - s.safeArea.bottom)).coerceIn(0.0, self.height)
+    }
+
+    /**
+     * The safe area of one page of a full-page list (`itemHeight: "fill"`), at rest: the bars the
+     * page reaches under, tab bar included. The list adds no insets, so the template keeps clear
+     * with `safeArea` pins (collections.md, "Vertical Paging"). The same for every page and while
+     * a page is on its way in or out: its content does not slide.
+     */
+    @Composable
+    private fun pageSafeArea(node: RenderNode, p: CollectionProperties): EdgeInsets {
+        if (p.layout?.itemHeightFill != true) return EdgeInsets.ZERO
+        val solved = LocalSolved.current
+        val (top, bottom) = remember(node, solved) { derivedStateOf { automaticInsets(node, solved.value, selfSizing = false) } }.value
+        val insets = p.layout?.contentInsets
+        return EdgeInsets(top = (top - (insets?.top ?: 0.0)).coerceAtLeast(0.0), bottom = (bottom - (insets?.bottom ?: 0.0)).coerceAtLeast(0.0))
     }
 
     /** The adjusted top content inset of the nearest vertical scroll view around [node] (ScrollKind's own rule). */
@@ -405,6 +421,7 @@ internal object CollectionKind : ComponentKind {
         val auto = remember(node, solved, selfSizing) {
             derivedStateOf { automaticInsets(node, solved.value, selfSizing) }
         }.value
+        val pageSafe = if (fillHeight != null) pageSafeArea(node, p) else EdgeInsets.ZERO
         val inverted = p.inverted == true
         var top = (insets?.top ?: 0.0)
         var bottom = (insets?.bottom ?: 0.0)
@@ -443,7 +460,7 @@ internal object CollectionKind : ComponentKind {
             ) {
                 for (row in rows) {
                     val content: @Composable () -> Unit = {
-                        RowContent(model, env, sections, styles, row, width, swipe, dispatcher)
+                        RowContent(model, env, sections, styles, row, width, swipe, dispatcher, pageSafe)
                     }
                     if (row is RowSpec.Header && sticky) {
                         stickyHeader(key = row.key, contentType = row.contentType) { content() }
@@ -474,6 +491,7 @@ internal object CollectionKind : ComponentKind {
         width: Double,
         swipe: CollectionProperties.SwipeActions?,
         dispatcher: ActionDispatcher,
+        pageSafe: EdgeInsets,
     ) {
         Recompositions.Count("${model.node.key}#row")
         val st = styles.getOrNull(row.section) ?: return
@@ -527,10 +545,10 @@ internal object CollectionKind : ComponentKind {
                         onAction = { action -> runSwipe(model, s.keys[i], item, action, dispatcher) },
                         colorOf = { raw -> (model.template(item)?.let { t -> model.cell(s.keys[i], item, t)?.root } ?: model.node).hexColor(raw) },
                     ) {
-                        ItemCell(model, env, item, s.keys[i], w, fixed, cellModifier)
+                        ItemCell(model, env, item, s.keys[i], w, fixed, cellModifier, safeArea = pageSafe)
                     }
                 } else {
-                    Box(pad) { ItemCell(model, env, s.items[i], s.keys[i], w, fixed, cellModifier) }
+                    Box(pad) { ItemCell(model, env, s.items[i], s.keys[i], w, fixed, cellModifier, safeArea = pageSafe) }
                 }
             }
         }
@@ -572,7 +590,7 @@ internal object CollectionKind : ComponentKind {
     }
 
     @Composable
-    private fun ItemCell(model: CollectionModel, env: RenderEnv, item: CollectionItem, key: String, width: Double, fixedHeight: Double?, modifier: Modifier, selfSizingWidth: Boolean = false, stretch: Boolean = false) {
+    private fun ItemCell(model: CollectionModel, env: RenderEnv, item: CollectionItem, key: String, width: Double, fixedHeight: Double?, modifier: Modifier, selfSizingWidth: Boolean = false, stretch: Boolean = false, safeArea: EdgeInsets = EdgeInsets.ZERO) {
         Recompositions.Count("${model.node.key}#cell")
         val template = model.template(item)
         if (template == null) {
@@ -581,7 +599,7 @@ internal object CollectionKind : ComponentKind {
             return
         }
         val cell = model.cell(key, item, template) ?: return
-        val solved = cell.layout(env, width, fixedHeight, selfSizingWidth, stretch = stretch)
+        val solved = cell.layout(env, width, fixedHeight, selfSizingWidth, stretch = stretch, safeArea = safeArea)
         CellView(cell, solved, modifier.then(tapModifier(model, cell, item)), fixedHeight)
     }
 
@@ -687,6 +705,7 @@ internal object CollectionKind : ComponentKind {
         // From the frame of this very pass: a frame that changes later (insets arriving after
         // the first composition, a sibling above growing) resizes every page with it.
         val itemH = CollectionPlan.feedPageHeight(config, height)
+        val safeArea = pageSafeArea(model.node, p)
         val pageVariable = config?.currentPageVariable
         val state = rememberPagerState(initialPage = initialPage(model, pageVariable, items.size)) { items.size }
         PageVariable(
@@ -711,7 +730,7 @@ internal object CollectionKind : ComponentKind {
         ) { page ->
             val item = items.getOrNull(page) ?: return@VerticalPager
             Box(Modifier.fillMaxWidth().padding(start = left.padDp)) {
-                ItemCell(model, env, item, keys[page], w, itemH, Modifier)
+                ItemCell(model, env, item, keys[page], w, itemH, Modifier, safeArea = safeArea)
             }
         }
     }
