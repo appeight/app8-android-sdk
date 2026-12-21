@@ -248,19 +248,20 @@ internal class Cell private constructor(
      * The cell's solved layout at [width] × [height] (null height: self-sizing, the cell is as
      * tall as its content). With [selfSizingWidth] the cell is as wide as its content. A derived
      * state: it re-solves only when a variable the layout reads changes, and the solve cache
-     * makes a repeat solve free.
+     * makes a repeat solve free. [safeArea] is the part of the screen's safe area a full-page
+     * cell reaches under (`safeArea` pins in it), zero for every other cell.
      */
-    fun layout(env: RenderEnv, width: Double, height: Double?, selfSizingWidth: Boolean = false, edges: Boolean = true, stretch: Boolean = false): State<Solved> {
-        val key = listOf(env, width, height, selfSizingWidth, edges, stretch)
+    fun layout(env: RenderEnv, width: Double, height: Double?, selfSizingWidth: Boolean = false, edges: Boolean = true, stretch: Boolean = false, safeArea: EdgeInsets = EdgeInsets.ZERO): State<Solved> {
+        val key = listOf(env, width, height, selfSizingWidth, edges, stretch, safeArea)
         layoutStates[key]?.let { return it }
         val state = derivedStateOf(structuralEqualityPolicy()) {
-            solve(env, width, height, selfSizingWidth, edges).let { if (stretch && height != null) it.stretchedRoot(root.key, height) else it }
+            solve(env, width, height, selfSizingWidth, edges, safeArea).let { if (stretch && height != null) it.stretchedRoot(root.key, height) else it }
         }
         layoutStates[key] = state
         return state
     }
 
-    private fun solve(env: RenderEnv, width: Double, height: Double?, selfSizingWidth: Boolean, edges: Boolean): Solved = try {
+    private fun solve(env: RenderEnv, width: Double, height: Double?, selfSizingWidth: Boolean, edges: Boolean, safeArea: EdgeInsets): Solved = try {
         val (tree, sig) = LayoutTree.build(root, env, isRoot = false)
         val cache = root.runtime.solveCache
         val scale = env.density.density.toDouble()
@@ -270,7 +271,7 @@ internal class Cell private constructor(
             val probe = cache.solve(wrap(tree, edges, weakTrailing = true), "cell~w|$sig", LayoutBounds(PROBE_WIDTH, height), EdgeInsets.ZERO, scale)
             w = ceil(probe.local[root.key]?.width ?: width)
         }
-        cache.solve(wrap(tree, edges, weakTrailing = false), "cell|$edges|$sig", LayoutBounds(w, height), EdgeInsets.ZERO, scale)
+        cache.solve(wrap(tree, edges, weakTrailing = false), "cell|$edges|$sig", LayoutBounds(w, height), safeArea, scale)
     } catch (e: Exception) {
         root.runtime.diagnostics.warn("layout", "cell '${root.key}' failed to lay out: ${e.message}")
         Solved.EMPTY
