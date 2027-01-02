@@ -223,7 +223,8 @@ internal fun <P : Any, S : Any> decodeContent(c: Cursor, spec: ContentSpec<P, S>
         transition = c.opt("transition", ::decodeComponentTransition),
         hidesTabBar = c.optBool("hidesTabBar"),
         swipeBackEnabled = c.optBool("swipeBackEnabled"),
-        dismissKeyboardOnTap = c.optBool("dismissKeyboardOnTap"),
+        // A boolean, or "outsideControls" since DSL 0.7.27 (not drawn on Android yet): another value never rejects the screen.
+        dismissKeyboardOnTap = c.attempt { it.optBool("dismissKeyboardOnTap") },
         streaming = c.optBool("streaming"),
         additionalSafeAreaInsets = c.opt("additionalSafeAreaInsets", ::decodeEdgeInsets),
         // New in DSL 0.6.1: decoded leniently so a malformed bar never rejects the screen.
