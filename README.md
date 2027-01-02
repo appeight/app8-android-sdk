@@ -59,8 +59,8 @@ In your app module:
 
 ```kotlin
 dependencies {
-    implementation("dev.app8:engine:0.7.28")
-    // implementation("dev.app8:engine-maps:0.7.28") // Google Maps for `map` components
+    implementation("dev.app8:engine:0.7.29")
+    // implementation("dev.app8:engine-maps:0.7.29") // Google Maps for `map` components
 }
 ```
 
@@ -264,8 +264,9 @@ To add an icon:
 
 The SDKs ride one release train (see
 [`app8-dsl/VERSIONING.md`](https://github.com/appeight/app8-dsl/blob/main/VERSIONING.md)):
-Android `0.7.28` has the same version number as iOS `0.7.28`. The 0.7.28 addition (`$i18n` in
-chrome text) is on Android; the 0.7.26 and 0.7.27 additions are not on Android yet (see
+Android `0.7.29` has the same version number as iOS `0.7.29`. The 0.7.28 addition (`$i18n` in
+chrome text) is on Android; the 0.7.26 and 0.7.27 additions are not on Android yet. A screen with
+`dismissKeyboardOnTap: "outsideControls"` opens since 0.7.29; the value has no effect there yet (see
 [`docs/IOS_PARITY_BACKLOG.md`](docs/IOS_PARITY_BACKLOG.md)).
 
 - `EngineVersion.CURRENT` (`engine-core`) is the single source of the version.
